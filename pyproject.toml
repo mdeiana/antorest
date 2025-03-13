@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["antorest"]
+package-dir = {"antorest" = "src/antorest"}
+
+[project]
+name = "AntoRest"
+version = "0.0.1"
+authors = [
+  { name="Michele Deiana", email="michele.deiana.dev@gmail.com" },
+]
+description = "Automatically book a free day for Anto <3"
+readme = "README.md"
+requires-python = ">=3.8"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: For now :: None",
+    "Operating System :: Windows 64bit",
+]
+dependencies = [
+    "requests",
+    "beautifulsoup4",
+    "platformdirs",
+    "selenium"
+]

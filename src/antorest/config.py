@@ -1,0 +1,50 @@
+"""
+Defines global variables such as paths for user data.
+"""
+
+import os
+import logging
+import platformdirs
+
+# Constant Values
+appname = "AntoRest"
+data_dir = platformdirs.user_data_dir(appname, False)
+driver_dir = os.path.join(data_dir, 'chromedriver-win64')
+logs_dir = os.path.join(data_dir, 'logs')
+logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
+            + r"\static_logo_v1.png"
+
+# make sure directories exist
+if not os.path.exists(data_dir):
+    os.mkdir(data_dir)
+if not os.path.exists(driver_dir):
+    os.mkdir(driver_dir)
+if not os.path.exists(logs_dir):
+    os.mkdir(logs_dir)
+
+# setup root logger
+def root_logger(debug:bool = False, path:str = '', force:bool = False):
+    if debug:
+        level = logging.DEBUG
+    else:
+        level = logging.WARNING
+    assert force in (True, False), "`force` argument must be bool"
+
+    format_string = '%(levelname)s:%(name)s:\t%(message)s'
+    logging.basicConfig(force=force, level=level, format=format_string)
+
+    if path:
+        handler = logging.FileHandler(os.path.abspath(path))
+        formatter = logging.Formatter(format_string)
+        handler.setFormatter(formatter)
+        logging.getLogger().addHandler(handler)
+
+def disable_libs_logs(names:tuple[str] = ()) -> int:
+    assert isinstance(names, tuple)
+    n = 0
+    existing_loggers = logging.Logger.manager.loggerDict.keys()
+    for name in names:
+        if name in existing_loggers:
+            logging.getLogger(name).disabled = True
+            n += 1
+    return n
