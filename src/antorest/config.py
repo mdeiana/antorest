@@ -1,5 +1,6 @@
 """
 Defines global variables such as paths for user data.
+Additionally, handles configuration of the Python builtin `logging` system.
 """
 
 import os
@@ -12,7 +13,9 @@ data_dir = platformdirs.user_data_dir(appname, False)
 driver_dir = os.path.join(data_dir, 'chromedriver-win64')
 logs_dir = os.path.join(data_dir, 'logs')
 logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
-            + r"\static_logo_v1.png"
+            + r"\static_logo_v2.png"
+ico_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
+            + r"\static_logo_v2.ico"
 
 # make sure directories exist
 if not os.path.exists(data_dir):
@@ -39,6 +42,7 @@ def root_logger(debug:bool = False, path:str = '', force:bool = False):
         handler.setFormatter(formatter)
         logging.getLogger().addHandler(handler)
 
+# some libraries output logging, this disables them in batch
 def disable_libs_logs(names:tuple[str] = ()) -> int:
     assert isinstance(names, tuple)
     n = 0

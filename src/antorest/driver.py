@@ -2,12 +2,15 @@
 
 import os
 import sys
+import time
 import json
 import shutil
 import logging
 import zipfile
 import requests
 from bs4 import BeautifulSoup
+from kivy.clock import Clock
+from kivy.utils import escape_markup
 
 from . import config
 
@@ -19,14 +22,14 @@ driver_dl_page = 'https://googlechromelabs.github.io/chrome-for-testing/'\
                  'known-good-versions-with-downloads.json'
 
 # suppress superfluous logging by `requests`
-logging.getLogger('requests').setLevel(logging.WARNING)
+#logging.getLogger('requests').setLevel(logging.WARNING)
 
-def download_chromedriver(dir_path: str) -> str | None:
+def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     """
-    Download the latest stable version of ChromeDriver automatically.
+    Downloads the latest stable version of ChromeDriver automatically.
 
-    Go to the dispatch page `https://googlechromelabs.github.io/chrome-for-\
-    testing/known-good-versions-with-downloads.json` and download the latest
+    Goes to the dispatch page `https://googlechromelabs.github.io/chrome-for-\
+    testing/known-good-versions-with-downloads.json` and downloads the latest
     stable version of ChromeDriver obtained by parsing the official page
     `https://googlechromelabs.github.io/chrome-for-testing/`.
 
@@ -35,6 +38,16 @@ def download_chromedriver(dir_path: str) -> str | None:
     dir_path : str
         The absolute path to the directory that the zipped driver will be
         downloaded to and extracted in (under its own subdir).
+
+    prop : StringProperty
+        The Kivy Property that stores the text to be displayed on the GUI.
+
+    dispatcher : EventDispatcher instance
+        This parameter will be passed as argument to Kivy property methods
+        such as `set`: it should be the instance of whatever `EventDispatcher`-
+        derived object is calling this function. It remains unclear whether
+        this object needs to also be the one where the properties are declared,
+        or whether the two can be different.
 
     Returns
     -------
@@ -47,6 +60,14 @@ def download_chromedriver(dir_path: str) -> str | None:
     extr_dir_path = os.path.join(dir_path, 'chromedriver-win64')
     driver_path = os.path.join(extr_dir_path, 'chromedriver.exe')
     version_file_path = os.path.join(extr_dir_path, 'version.txt')
+
+    # lambda function we'll use to alter Kivy properties
+    status_str = ''
+    update_status = lambda dt: prop.set(dispatcher, status_str)
+
+    # update status immediately for feedback
+    status_str = "[color=FFD700]Controllo...[/color]"
+    Clock.schedule_once(update_status)
 
     # check if chromedriver is installed and up to date
     version_old = None
@@ -62,9 +83,12 @@ def download_chromedriver(dir_path: str) -> str | None:
     version = soup.find('code').text
     logger.debug('found latest version %s', version)
 
-    # if version is latest, no-op
+    # if version is latest, no-op (but update status string)
     if version_old == version:
         logger.debug('versions match')
+
+        status_str = "[color=008000]Aggiornato all'ultima versione[/color]"
+        Clock.schedule_once(update_status)
         return driver_path
 
     # else, delete current files and download new version
@@ -87,10 +111,29 @@ def download_chromedriver(dir_path: str) -> str | None:
     response.raise_for_status()
 
     with open(archive_path, 'wb') as f:
+        segments = 32
+        downloaded_bytes = 0
+        dl_size = int(response.headers.get('Content-Length'))
+
+        if dl_size is None:
+            dl_size = 1
+            status_str = "[color=FF8C00]Download in corso...[/color]"
+            logger.debug('download size was not provided')
+
         for chunk in response.iter_content(chunk_size=8192):
             if not chunk:
                 break
             f.write(chunk)
+
+            downloaded_bytes += len(chunk)
+            done = int(segments * downloaded_bytes/int(dl_size))
+
+            if dl_size != 1:
+                progress_bar = f'[{'='*done}{' '*(segments-done)}]'
+                status_str = '[color=FF8C00]' + escape_markup(progress_bar) \
+                            + '[/color]'
+                
+            Clock.schedule_once(update_status)
 
     # extract
     with zipfile.ZipFile(archive_path, 'r') as zip:
@@ -102,6 +145,10 @@ def download_chromedriver(dir_path: str) -> str | None:
     with open(version_file_path, 'w') as f:
         f.write(version)
         logger.debug('wrote down version %s', version)
+
+    # last status update
+    status_str = "[color=008000]Aggiornato all'ultima versione[/color]"
+    Clock.schedule_once(update_status)
 
     return driver_path
 
