@@ -42,27 +42,36 @@ class RootLayout(BoxLayout):
 
     # other control state
     dl_thread: threading.Thread = None
+    curr_view = 'buttons'
 
     def __init__(self, **kwargs):
         super().__init__(orientation="vertical", **kwargs)
 
         # background graphics
+        # with self.canvas:
+        #   ...
 
-        # get and resize header
+        # build and resize header
         header = self.build_header()
         header.size_hint = [1, 0.40]
         self.add_widget(header)
 
-        # get and resize buttons
-        buttons = self.build_buttons()
-        buttons.size_hint = [0.8, 0.40]
-        buttons.pos_hint = {'center_x':.5}
-        self.add_widget(buttons)
+        # build and resize buttons
+        self.buttons = self.build_buttons()
+        self.buttons.size_hint = [0.8, 0.40]
+        self.buttons.pos_hint = {'center_x':.5}
+        self.add_widget(self.buttons)
 
-        # get and resize status labels
+        # build alternative layout for data selection
+        self.date_view = self.build_date_view()
+        self.date_view.size_hint = [0.8, 0.40]
+        self.date_view.pos_hint = {'center_x':.5}
+
+        # build and resize status labels
         self.labels = self.build_status_lables()
         self.labels.size_hint = [1, 0.20]
-        self.add_widget(self.labels)        
+        self.add_widget(self.labels)
+                
                
     def build_header(self) -> BoxLayout:
         root = BoxLayout(orientation="vertical")
@@ -90,11 +99,19 @@ class RootLayout(BoxLayout):
         driver_btn.bind(on_press=log_fn)
         driver_btn.bind(on_press=self.update_chromedriver)
         date_btn.bind(on_press=log_fn)
+        date_btn.bind(on_press=self.toggle_date_view)
         book_btn.bind(on_press=log_fn)
 
         root.add_widget(driver_btn)
         root.add_widget(date_btn)
         root.add_widget(book_btn)
+        return root
+    
+    def build_date_view(self) -> GridLayout:
+        root = BoxLayout(orientation='horizontal')
+        dummy_btn = Button(text="I'm new! Yay! :D")
+        dummy_btn.bind(on_press=self.toggle_date_view)
+        root.add_widget(dummy_btn)
         return root
     
     def build_status_lables(self) -> GridLayout:
@@ -117,6 +134,17 @@ class RootLayout(BoxLayout):
     def on_timer_status(self, obj, value):
         self.labels.children[0].text = f"Operazione tra: {value}"
 
+    def toggle_date_view(self, *args):
+        if self.curr_view == 'buttons':
+            self.curr_view = 'date'
+            self.remove_widget(self.buttons)
+            self.add_widget(self.date_view, 1)
+        elif self.curr_view == 'date':
+            self.curr_view = 'buttons'
+            self.remove_widget(self.date_view)
+            self.add_widget(self.buttons, 1)
+
+    # Interface to manage threading of driver.download_chromedriver
     def update_chromedriver(self, *args):
         if self.dl_thread is not None and self.dl_thread.is_alive():
             logger.debug('another download thread is active: ignoring '\
