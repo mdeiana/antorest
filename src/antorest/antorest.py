@@ -24,10 +24,10 @@ from kivy.app import App
 from kivy.uix.label import Label
 from kivy.uix.image import Image
 from kivy.uix.button import Button
-from kivy.uix.widget import Widget
+from kivy.uix.bubble import Bubble, BubbleContent, BubbleButton
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
-from kivy.properties import ListProperty, StringProperty
+from kivy.properties import ListProperty, StringProperty, NumericProperty
 
 from . import config, driver
 
@@ -116,20 +116,68 @@ class ButtonsLayout(BoxLayout):
         self.dl_thread.start()
 
 
+class DayBubble(Bubble):
+    """ Bubble for day (number) selection """
+
+    # Widget that's going to hold all the buttons
+    popup = BubbleContent()
+
+    # Property that hold the selected day
+    day_selection = NumericProperty(0)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        #size_hint = ...
+        #pos_hint = ...
+
+        self.build_buttons()
+        self.add_widget(self.popup)
+
+    def build_buttons(self):
+        for i in range(1, 32):
+            btn = BubbleButton(text=str(i))
+            btn.bind(on_press=self.extract_day)
+            self.popup.add_widget(btn)
+
+    def extract_day(self, btn_obj):
+        day = int(btn_obj.text)
+        self.day_selection = day
+
+
 class DateLayout(BoxLayout):
-    """ Menu that shows upon click of date selection button"""
+    """ Menu that replaces main buttons and allows for date selection """
+
+    # Geometry
+    orientation = 'vertical'
+    size_hint = [0.8, 0.40]
+    pos_hint = {'center_x': .5}
+
+    # Sections for bubbles and buttons
+    bub_section = BoxLayout()
+    btn_section = BoxLayout(orientation='horizontal')
+
+    # Bubbles that will popup upon the corresponding button press
+    day_bub = DayBubble()
+
+    # State
+    shown_bub = ''
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        # Events and callbacks
         self.register_event_type('on_toggle_menu')
+        self.day_bub.bind(day_selection=self.test)
 
-        self.orientation='horizontal'
-        self.size_hint = [0.8, 0.40]
-        self.pos_hint = {'center_x': .5}
+        # Button to spawn day selection bubble
+        day_btn = Button(text="Seleziona il giorno")
+        day_btn.bind(on_press=self.show_day_bub)
+        self.add_widget(day_btn)
 
-        btn = Button(text="I'm new! Yay! :D")
+        # Temporary button to go back
+        btn = Button(text="Indietro")
+        btn.size_hint = [0.25, 0.25]
         btn.bind(on_press=self.toggle_menu)
-
         self.add_widget(btn)
 
     def toggle_menu(self, *args):
@@ -139,6 +187,21 @@ class DateLayout(BoxLayout):
     def on_toggle_menu(self, *args):
         """ Event to signal that menu switch should occurr """
         pass
+
+    def show_day_bub(self, obj):
+        if not self.shown_bub:
+            self.add_widget(self.day_bub)
+            self.shown_bub = 'day_bub'
+        else:
+            try:
+                bub = getattr(self, self.shown_bub)
+                self.remove_widget(bub)
+                self.shown_bub = ''
+            except AttributeError:
+                logger.log('something got messed up fam')
+
+    def test(self, obj, value):
+        logger.debug(f'day property was updated: {value}')
 
 
 class LabelsLayout(GridLayout):
@@ -161,7 +224,6 @@ class LabelsLayout(GridLayout):
 
 
 class RootLayout(BoxLayout):
-
     # properties to display status on labels
     driver_status = StringProperty('')
     task_status = StringProperty('')
@@ -170,7 +232,7 @@ class RootLayout(BoxLayout):
     # sections of main UI
     header = Header()
     buttons = ButtonsLayout(driver_status)
-    dates = DateLayout()
+    date = DateLayout()
     labels = LabelsLayout()
 
     # other control state
@@ -186,13 +248,12 @@ class RootLayout(BoxLayout):
 
         # Bindings for buttons that interact at RootLayout level
         self.buttons.bind(on_toggle_menu=self.toggle_date_layout)
-        self.dates.bind(on_toggle_menu=self.toggle_date_layout)
+        self.date.bind(on_toggle_menu=self.toggle_date_layout)
 
         # Add UI sections
         self.add_widget(self.header)
         self.add_widget(self.buttons)
         self.add_widget(self.labels)
-
 
     # Events tied to Kivy properties
     def on_driver_status(self, obj, value):
@@ -207,10 +268,10 @@ class RootLayout(BoxLayout):
         if self.curr_layout == 'buttons':
             self.curr_layout = 'date'
             self.remove_widget(self.buttons)
-            self.add_widget(self.dates, 1)
+            self.add_widget(self.date, 1)
         elif self.curr_layout == 'date':
             self.curr_layout = 'buttons'
-            self.remove_widget(self.dates)
+            self.remove_widget(self.date)
             self.add_widget(self.buttons, 1)
 
 class AntoRest(App):
