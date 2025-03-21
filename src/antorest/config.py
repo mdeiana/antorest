@@ -14,6 +14,8 @@ driver_dir = os.path.join(data_dir, 'chromedriver-win64')
 logs_dir = os.path.join(data_dir, 'logs')
 logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
             + r"\static_logo_v2.png"
+animated_logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
+                    +r"\antorest_animated_logo_v1.zip"
 ico_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
             + r"\static_logo_v2.ico"
 

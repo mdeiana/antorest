@@ -54,6 +54,9 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     str
         The absolute path to the downloaded chromedriver.exe, which should be
         `f'{dir_path}/chromedriver-win64/chromedriver.exe'`
+    None
+        If the retrieval of the versions page fails (interpreted as there
+        being no Internet connection)
     """
 
     archive_path = os.path.join(dir_path, 'chromedriver-win64.zip')
@@ -77,8 +80,14 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
                 version_old = f.readline()
                 logger.debug('found existing version %s', version_old)
 
-    # get the latest stable version
-    response = requests.get(driver_version_page)
+    # get the latest stable version, exit if no internet
+    try:
+        response = requests.get(driver_version_page)
+    except requests.exceptions.ConnectionError:
+        status_str = "[color=FF0000]Connessione Internet assente[/color]"
+        Clock.schedule_once(update_status)
+        return None
+    
     soup = BeautifulSoup(response.text, 'html.parser')
     version = soup.find('code').text
     logger.debug('found latest version %s', version)
@@ -94,6 +103,9 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     # else, delete current files and download new version
     if os.path.exists(extr_dir_path):
         shutil.rmtree(extr_dir_path)
+    logger.debug('updating to newer version...')
+    status_str = "[color=FF8C00]Aggiornamento disponibile![/color]"
+    Clock.schedule_once(update_status)
 
     # get download url    
     response = requests.get(driver_dl_page)
@@ -129,7 +141,7 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
             done = int(segments * downloaded_bytes/int(dl_size))
 
             if dl_size != 1:
-                progress_bar = f'[{'='*done}{' '*(segments-done)}]'
+                progress_bar = f'[{'='*done}{' '*2*(segments-done)}]'
                 status_str = '[color=FF8C00]' + escape_markup(progress_bar) \
                             + '[/color]'
                 

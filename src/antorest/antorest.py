@@ -33,119 +33,77 @@ from . import config, driver
 
 logger = logging.getLogger(__name__)
 
-class RootLayout(BoxLayout):
+class Header(BoxLayout):
+    """ Header with logo and insignia """
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
 
-    # properties to display status on labels
-    driver_status = StringProperty('')
-    task_status = StringProperty('')
-    timer_status = StringProperty('')
+        # Define appearance
+        self.orientation = "vertical"
+        self.size_hint = [1, 0.40]
+        #self.pos_hint
 
-    # other control state
-    dl_thread: threading.Thread = None
-    curr_view = 'buttons'
-
-    def __init__(self, **kwargs):
-        super().__init__(orientation="vertical", **kwargs)
-
-        # background graphics
-        # with self.canvas:
-        #   ...
-
-        # build and resize header
-        header = self.build_header()
-        header.size_hint = [1, 0.40]
-        self.add_widget(header)
-
-        # build and resize buttons
-        self.buttons = self.build_buttons()
-        self.buttons.size_hint = [0.8, 0.40]
-        self.buttons.pos_hint = {'center_x':.5}
-        self.add_widget(self.buttons)
-
-        # build alternative layout for data selection
-        self.date_view = self.build_date_view()
-        self.date_view.size_hint = [0.8, 0.40]
-        self.date_view.pos_hint = {'center_x':.5}
-
-        # build and resize status labels
-        self.labels = self.build_status_lables()
-        self.labels.size_hint = [1, 0.20]
-        self.add_widget(self.labels)
-                
-               
-    def build_header(self) -> BoxLayout:
-        root = BoxLayout(orientation="vertical")
+        # Build the header section
         insignia = Label(text="AntoRest", size_hint=[1,0.2])
-        logo = Image(source=config.logo_dir, fit_mode="contain")
+        logo = Image(source=config.animated_logo_dir,
+                     fit_mode="contain",
+                     anim_delay=0.75)
 
-        root.add_widget(insignia)
-        root.add_widget(logo)
-        return root
-    
-    def build_buttons(self) -> GridLayout:
-        #root = GridLayout(rows=1)
-        root = BoxLayout(orientation="horizontal", spacing=50)
+        self.add_widget(insignia)
+        self.add_widget(logo)
+
+
+class ButtonsLayout(BoxLayout):
+    """ Menu that shows on app startup """
+
+    # state to keep
+    dl_thread = None
+    driver_status = None
+
+    def __init__(self, driver_status, *args, **kwargs):
+        self.driver_status = driver_status
+        super().__init__(*args, **kwargs)
+
+        # Define appearance
+        self.size_hint = [0.8, 0.40]
+        self.pos_hint = {'center_x':.5}
+        self.orientation = "horizontal"
+        self.spacing = 50
+
+        # Register events to propagate to main App class
+        self.register_event_type('on_toggle_menu')
+
+        # Build buttons
         driver_btn = Button(text="Aggiorna ChromeDriver",
                             size_hint = [0.5, 0.5],
                             pos_hint = {'top': 0.75})
+        driver_btn.bind(on_press=self.update_chromedriver)
+
         date_btn = Button(text="Scegli la data",
                             size_hint = [0.5, 0.5],
                             pos_hint = {'top': 0.75})
+        date_btn.bind(on_press=self.toggle_menu)
+
         book_btn = Button(text="Prenota!",
                           size_hint = [0.5, 0.5],
                           pos_hint = {'top': 0.75})
 
-        log_fn = lambda x: logger.debug(f'{x.text} button pressed')
-        driver_btn.bind(on_press=log_fn)
-        driver_btn.bind(on_press=self.update_chromedriver)
-        date_btn.bind(on_press=log_fn)
-        date_btn.bind(on_press=self.toggle_date_view)
-        book_btn.bind(on_press=log_fn)
+        # Add buttons in order
+        self.add_widget(driver_btn)
+        self.add_widget(date_btn)
+        self.add_widget(book_btn)
 
-        root.add_widget(driver_btn)
-        root.add_widget(date_btn)
-        root.add_widget(book_btn)
-        return root
-    
-    def build_date_view(self) -> GridLayout:
-        root = BoxLayout(orientation='horizontal')
-        dummy_btn = Button(text="I'm new! Yay! :D")
-        dummy_btn.bind(on_press=self.toggle_date_view)
-        root.add_widget(dummy_btn)
-        return root
-    
-    def build_status_lables(self) -> GridLayout:
-        root = GridLayout(rows=1)
-        driver_l = Label(text="[b]ChromeDriver[/b]: Non controllato",
-                         markup=True)
-        task_l = Label(text="Nessuna operazione programmata", markup=True)
-        timer_l = Label(text="Operazione tra: ", markup=True)
+    def on_toggle_menu(self, *args):
+        """ Event to signal that menu switch should occurr """
+        pass
 
-        root.add_widget(driver_l)
-        root.add_widget(task_l)
-        root.add_widget(timer_l)
-        return root
+    def toggle_menu(self, *args):
+        """ Method to bind to buttons to trigger event dispatch """
+        self.dispatch('on_toggle_menu', 0)
 
-    # Events tied to Kivy properties
-    def on_driver_status(self, obj, value):
-        self.labels.children[2].text = f"[b]ChromeDriver[/b]: {value}"
-    def on_task_status(self, obj, value):
-        self.labels.children[1].text = f"{value}"
-    def on_timer_status(self, obj, value):
-        self.labels.children[0].text = f"Operazione tra: {value}"
-
-    def toggle_date_view(self, *args):
-        if self.curr_view == 'buttons':
-            self.curr_view = 'date'
-            self.remove_widget(self.buttons)
-            self.add_widget(self.date_view, 1)
-        elif self.curr_view == 'date':
-            self.curr_view = 'buttons'
-            self.remove_widget(self.date_view)
-            self.add_widget(self.buttons, 1)
-
-    # Interface to manage threading of driver.download_chromedriver
     def update_chromedriver(self, *args):
+        """ Interface to manage threading of driver.download_chromedriver """
+        
         if self.dl_thread is not None and self.dl_thread.is_alive():
             logger.debug('another download thread is active: ignoring '\
                          +'button press...')
@@ -153,10 +111,107 @@ class RootLayout(BoxLayout):
 
         self.dl_thread = threading.Thread(target=driver.download_chromedriver,
                                             args=(config.data_dir,
-                                              self.property('driver_status'),
-                                              self))
+                                              self.driver_status,
+                                              self.parent))
         self.dl_thread.start()
 
+
+class DateLayout(BoxLayout):
+    """ Menu that shows upon click of date selection button"""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.register_event_type('on_toggle_menu')
+
+        self.orientation='horizontal'
+        self.size_hint = [0.8, 0.40]
+        self.pos_hint = {'center_x': .5}
+
+        btn = Button(text="I'm new! Yay! :D")
+        btn.bind(on_press=self.toggle_menu)
+
+        self.add_widget(btn)
+
+    def toggle_menu(self, *args):
+        """ Method to bind to buttons to trigger event dispatch """
+        self.dispatch('on_toggle_menu', 0)
+
+    def on_toggle_menu(self, *args):
+        """ Event to signal that menu switch should occurr """
+        pass
+
+
+class LabelsLayout(GridLayout):
+    """ Menu that shows status of various App functions """
+
+    driver_l = Label(text="[b]ChromeDriver[/b]: Non controllato",
+                         markup=True)
+    data_l = Label(text="Nessuna data selezionata", markup=True)
+    timer_l = Label(text="Nessuna operazione programmata", markup=True)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.rows=1
+        self.size_hint = [1, 0.20]
+
+        self.add_widget(self.driver_l)
+        self.add_widget(self.data_l)
+        self.add_widget(self.timer_l)
+
+
+class RootLayout(BoxLayout):
+
+    # properties to display status on labels
+    driver_status = StringProperty('')
+    task_status = StringProperty('')
+    timer_status = StringProperty('')
+
+    # sections of main UI
+    header = Header()
+    buttons = ButtonsLayout(driver_status)
+    dates = DateLayout()
+    labels = LabelsLayout()
+
+    # other control state
+    dl_thread: threading.Thread = None
+    curr_layout = 'buttons'
+
+    def __init__(self, **kwargs):
+        super().__init__(orientation="vertical", **kwargs)
+
+        # Background graphics
+        # with self.canvas:
+        #   ...
+
+        # Bindings for buttons that interact at RootLayout level
+        self.buttons.bind(on_toggle_menu=self.toggle_date_layout)
+        self.dates.bind(on_toggle_menu=self.toggle_date_layout)
+
+        # Add UI sections
+        self.add_widget(self.header)
+        self.add_widget(self.buttons)
+        self.add_widget(self.labels)
+
+
+    # Events tied to Kivy properties
+    def on_driver_status(self, obj, value):
+        self.labels.driver_l.text = f"[b]ChromeDriver[/b]: {value}"
+    def on_task_status(self, obj, value):
+        self.labels.children[1].text = f"{value}"
+    def on_timer_status(self, obj, value):
+        self.labels.children[0].text = f"Operazione tra: {value}"
+
+    # Toggle between main buttons and date selection layouts
+    def toggle_date_layout(self, *args):
+        if self.curr_layout == 'buttons':
+            self.curr_layout = 'date'
+            self.remove_widget(self.buttons)
+            self.add_widget(self.dates, 1)
+        elif self.curr_layout == 'date':
+            self.curr_layout = 'buttons'
+            self.remove_widget(self.dates)
+            self.add_widget(self.buttons, 1)
 
 class AntoRest(App):
     def build(self):
