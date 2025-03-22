@@ -15,9 +15,16 @@ logs_dir = os.path.join(data_dir, 'logs')
 logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
             + r"\static_logo_v2.png"
 animated_logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
-                    +r"\antorest_animated_logo_v1.zip"
+                    +r"\antorest_animated_logo_v2.zip"
 ico_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
             + r"\static_logo_v2.ico"
+insignia_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
+                + r"\insignia_2.png"
+background_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
+                    + r"\background_v1.png"
+mese = {1:'Gennaio', 2:'Febbraio', 3:'Marzo', 4:'Aprile', 5:'Maggio',
+        6:'Giugno', 7:'Luglio', 8:'Agosto', 9:'Settembre', 10:'Ottobre',
+        11:'Novembre', 12:'Dicembre'}
 
 # make sure directories exist
 if not os.path.exists(data_dir):

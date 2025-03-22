@@ -21,8 +21,10 @@ Config.set('graphics', 'height', '720')
 
 # Kivy modules
 from kivy.app import App
+from kivy.clock import Clock
 from kivy.uix.label import Label
 from kivy.uix.image import Image
+from kivy.graphics import Rectangle
 from kivy.uix.button import Button
 from kivy.uix.bubble import Bubble, BubbleContent, BubbleButton
 from kivy.uix.boxlayout import BoxLayout
@@ -40,14 +42,14 @@ class Header(BoxLayout):
 
         # Define appearance
         self.orientation = "vertical"
-        self.size_hint = [1, 0.40]
-        #self.pos_hint
+        self.size_hint = [1, 0.45]
 
         # Build the header section
-        insignia = Label(text="AntoRest", size_hint=[1,0.2])
+        insignia = Image(source=config.insignia_dir,
+                         size_hint=[1, 0.35])
         logo = Image(source=config.animated_logo_dir,
                      fit_mode="contain",
-                     anim_delay=0.75)
+                     anim_delay=0.67)
 
         self.add_widget(insignia)
         self.add_widget(logo)
@@ -55,20 +57,20 @@ class Header(BoxLayout):
 
 class ButtonsLayout(BoxLayout):
     """ Menu that shows on app startup """
+    
+    # Geometry
+    size_hint = [0.8, 0.40]
+    pos_hint = {'center_x':.5}
+    orientation = "horizontal"
+    spacing = 50
 
-    # state to keep
+    # State to keep
     dl_thread = None
     driver_status = None
 
     def __init__(self, driver_status, *args, **kwargs):
         self.driver_status = driver_status
         super().__init__(*args, **kwargs)
-
-        # Define appearance
-        self.size_hint = [0.8, 0.40]
-        self.pos_hint = {'center_x':.5}
-        self.orientation = "horizontal"
-        self.spacing = 50
 
         # Register events to propagate to main App class
         self.register_event_type('on_toggle_menu')
@@ -119,16 +121,17 @@ class ButtonsLayout(BoxLayout):
 class DayBubble(Bubble):
     """ Bubble for day (number) selection """
 
+    # Geometry
+    size_hint = [1, 0.30]
+
     # Widget that's going to hold all the buttons
     popup = BubbleContent()
 
-    # Property that hold the selected day
+    # Property that holds the selected day
     day_selection = NumericProperty(0)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        #size_hint = ...
-        #pos_hint = ...
 
         self.build_buttons()
         self.add_widget(self.popup)
@@ -143,42 +146,103 @@ class DayBubble(Bubble):
         day = int(btn_obj.text)
         self.day_selection = day
 
+class MonthBubble(Bubble):
+    """ Bubble for month (name) selection """
+
+    # Geometry
+    size_hint = [1, 0.30]
+
+    # Widget that's going to hold all the buttons
+    popup = BubbleContent()
+
+    # Property that holds the selected month
+    mon_selection = StringProperty('')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.build_buttons()
+        self.add_widget(self.popup)
+
+    def build_buttons(self):
+        for i in range(1, 13):
+            btn = BubbleButton(text=config.mese[i])
+            btn.bind(on_press=self.extract_mon)
+            self.popup.add_widget(btn)
+
+    def extract_mon(self, btn_obj):
+        self.mon_selection = btn_obj.text
+
 
 class DateLayout(BoxLayout):
     """ Menu that replaces main buttons and allows for date selection """
 
     # Geometry
     orientation = 'vertical'
+    spacing = 20
     size_hint = [0.8, 0.40]
-    pos_hint = {'center_x': .5}
+    pos_hint = {'center_x': .5, 'top': 0.10}
 
     # Sections for bubbles and buttons
-    bub_section = BoxLayout()
-    btn_section = BoxLayout(orientation='horizontal')
+    bub_section = BoxLayout(orientation = 'horizontal')
+    btn_section = BoxLayout(orientation = 'horizontal',
+                            spacing = 420)
 
     # Bubbles that will popup upon the corresponding button press
     day_bub = DayBubble()
+    mon_bub = MonthBubble()
 
     # State
     shown_bub = ''
+    selected_date = ''
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         # Events and callbacks
         self.register_event_type('on_toggle_menu')
-        self.day_bub.bind(day_selection=self.test)
+        self.register_event_type('on_submit_date')
+        self.day_bub.bind(day_selection=self.update_day_btn)
+        self.mon_bub.bind(mon_selection=self.update_mon_btn)
 
+        # ===== Buttons =====
         # Button to spawn day selection bubble
         day_btn = Button(text="Seleziona il giorno")
-        day_btn.bind(on_press=self.show_day_bub)
-        self.add_widget(day_btn)
+        day_btn.name = 'day'
+        day_btn.size_hint_y = 0.40
+        day_btn.pos_hint = {'top': 1}
+        day_btn.bind(on_press=self.show_bub)
+        self.btn_section.add_widget(day_btn)
 
-        # Temporary button to go back
-        btn = Button(text="Indietro")
-        btn.size_hint = [0.25, 0.25]
-        btn.bind(on_press=self.toggle_menu)
-        self.add_widget(btn)
+        # Button to spawn month selection bubble
+        mon_btn = Button(text='Seleziona il mese')
+        mon_btn.name = 'mon'
+        mon_btn.size_hint_y = 0.40
+        mon_btn.pos_hint = {'top': 1}
+        mon_btn.bind(on_press=self.show_bub)
+        self.btn_section.add_widget(mon_btn)
+
+        # Button to go back
+        back_btn = Button(text="Conferma")
+        back_btn.size_hint_y = 0.40
+        back_btn.pos_hint = {'top': 1}
+        back_btn.bind(on_press=self.submit_date)
+        back_btn.bind(on_press=self.toggle_menu)
+        self.btn_section.add_widget(back_btn)
+
+        # ===== Sections ======
+        self.add_widget(self.bub_section)
+        self.add_widget(self.btn_section)
+
+    def update_day_btn(self, obj, value):
+        self.close_shown_bub()
+        logger.debug(f'day_selection property was updated to {value}')
+        self.btn_section.children[2].text = str(value)
+
+    def update_mon_btn(self, obj, value):
+        self.close_shown_bub()
+        logger.debug(f'mon_selection property was updated to {value}')
+        self.btn_section.children[1].text = value
 
     def toggle_menu(self, *args):
         """ Method to bind to buttons to trigger event dispatch """
@@ -188,67 +252,108 @@ class DateLayout(BoxLayout):
         """ Event to signal that menu switch should occurr """
         pass
 
-    def show_day_bub(self, obj):
-        if not self.shown_bub:
-            self.add_widget(self.day_bub)
-            self.shown_bub = 'day_bub'
-        else:
-            try:
-                bub = getattr(self, self.shown_bub)
-                self.remove_widget(bub)
-                self.shown_bub = ''
-            except AttributeError:
-                logger.log('something got messed up fam')
+    def close_shown_bub(self):
+        if self.shown_bub:
+            bub = getattr(self, self.shown_bub)
+            self.bub_section.remove_widget(bub)
+            self.shown_bub = ''
+        pass
+    
+    def show_bub(self, obj):
+        # If a bubble is open, close it
+        self.close_shown_bub()
 
-    def test(self, obj, value):
-        logger.debug(f'day property was updated: {value}')
+        # Open requested bubble
+        if obj.name == 'day':
+            bub = self.day_bub
+            self.shown_bub = 'day_bub'
+        elif obj.name == 'mon':
+            bub = self.mon_bub
+            self.shown_bub = 'mon_bub'
+        else:
+            logger.warning('something bad happened with bubbles')
+
+        self.bub_section.add_widget(bub)
+
+    def submit_date(self, obj):
+        """ Checks validity of chosen date and dispatches event if so """
+        day = self.day_bub.day_selection
+        mon = self.mon_bub.mon_selection
+        if day == 0:
+            return
+        if mon == '':
+            now = time.localtime()
+            mon = config.mese[now.tm_mon]
+        
+        self.selected_date = str(day) + ' ' + mon
+        self.dispatch('on_submit_date')
+
+    def on_submit_date(self, *args):
+        """ Event to signal that a date was chosen successfully """
+        pass
+
+    def reset_buttons(self):
+        """ Method do reset buttons and close bubbles when reopening menu """
+        self.close_shown_bub()
+        self.btn_section.children[2].text = "Seleziona il giorno"
+        self.btn_section.children[1].text = "Seleziona il mese"
 
 
 class LabelsLayout(GridLayout):
     """ Menu that shows status of various App functions """
 
+    # Geometry
+    rows=1
+    size_hint = [1, 0.15]
+
+    # Labels to show state to user
     driver_l = Label(text="[b]ChromeDriver[/b]: Non controllato",
                          markup=True)
-    data_l = Label(text="Nessuna data selezionata", markup=True)
+    date_l = Label(text="Nessuna data selezionata", markup=True)
     timer_l = Label(text="Nessuna operazione programmata", markup=True)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.rows=1
-        self.size_hint = [1, 0.20]
-
         self.add_widget(self.driver_l)
-        self.add_widget(self.data_l)
+        self.add_widget(self.date_l)
         self.add_widget(self.timer_l)
 
 
 class RootLayout(BoxLayout):
-    # properties to display status on labels
+    """ Main layout that holds all widgets of the window """
+
+    # Geometry
+    orientation = 'vertical'
+
+    # Properties to display status on labels
     driver_status = StringProperty('')
-    task_status = StringProperty('')
+    date_status = StringProperty('')
     timer_status = StringProperty('')
 
-    # sections of main UI
+    # Sections of main UI
     header = Header()
     buttons = ButtonsLayout(driver_status)
     date = DateLayout()
     labels = LabelsLayout()
 
-    # other control state
+    # Other control state
     dl_thread: threading.Thread = None
     curr_layout = 'buttons'
 
-    def __init__(self, **kwargs):
-        super().__init__(orientation="vertical", **kwargs)
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
 
         # Background graphics
-        # with self.canvas:
-        #   ...
+        with self.canvas.before:
+            self.rekt = Rectangle(size=self.size, pos=self.pos,
+                      source=config.background_dir)
+        Clock.schedule_once(self.fix_background)
 
         # Bindings for buttons that interact at RootLayout level
         self.buttons.bind(on_toggle_menu=self.toggle_date_layout)
         self.date.bind(on_toggle_menu=self.toggle_date_layout)
+        self.date.bind(on_submit_date=self.set_target_date)
 
         # Add UI sections
         self.add_widget(self.header)
@@ -267,12 +372,21 @@ class RootLayout(BoxLayout):
     def toggle_date_layout(self, *args):
         if self.curr_layout == 'buttons':
             self.curr_layout = 'date'
+            self.date.reset_buttons()
             self.remove_widget(self.buttons)
             self.add_widget(self.date, 1)
         elif self.curr_layout == 'date':
             self.curr_layout = 'buttons'
             self.remove_widget(self.date)
             self.add_widget(self.buttons, 1)
+
+    def set_target_date(self, *args):
+        text = '[b]Data impostata:[/b] ' + self.date.selected_date
+        self.labels.date_l.text = text
+
+    def fix_background(self, *args):
+        """ Workaround for what's probably a bug that messes up background """
+        self.rekt.size = self.size
 
 class AntoRest(App):
     def build(self):
