@@ -2,6 +2,7 @@
 import os
 import sys
 import time
+import datetime
 import logging
 import threading
 
@@ -195,6 +196,7 @@ class DateLayout(BoxLayout):
     # State
     shown_bub = ''
     selected_date = ''
+    date_is_valid = False
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -276,16 +278,45 @@ class DateLayout(BoxLayout):
         self.bub_section.add_widget(bub)
 
     def submit_date(self, obj):
-        """ Checks validity of chosen date and dispatches event if so """
+        """ Checks validity of and formats chosen date; dispatches event """
         day = self.day_bub.day_selection
         mon = self.mon_bub.mon_selection
+        
         if day == 0:
             return
-        if mon == '':
-            now = time.localtime()
-            mon = config.mese[now.tm_mon]
         
-        self.selected_date = str(day) + ' ' + mon
+        # Use today's month if it wasn't provided
+        now = datetime.datetime.now()
+        if mon == '':
+            mon = config.mese[now.month]
+        
+        # Determine if we're crossing to next year
+        year = now.year
+        mon_number = config.esem[mon]
+        if now.month > mon_number:
+            year += 1
+
+        # Compute weekday for status string
+        target = datetime.datetime(year, mon_number, day)
+        weekday = config.giorno[target.weekday()]
+
+        # Date *must* be at least four days from now
+        threshold = datetime.datetime(now.year, now.month, now.day, 0)
+        dt = datetime.datetime(year, mon_number, day, 0) - threshold
+        hours = dt.total_seconds() / (60*60)
+        logger.debug(f'threshold: {threshold}')
+        logger.debug(f'dt: {dt}')
+        logger.debug(f'hours: {hours}')
+
+        if hours < 96.0:
+            date = ' '.join([weekday, str(day), mon, str(year)])
+            self.selected_date = '[color=FF0000]' + date \
+                                + ' [b]NON VALIDA[/b][/color]'
+            self.dispatch('on_submit_date')
+            return
+
+        self.date_is_valid = True
+        self.selected_date = ' '.join([weekday, str(day), mon, str(year)])
         self.dispatch('on_submit_date')
 
     def on_submit_date(self, *args):
@@ -294,6 +325,7 @@ class DateLayout(BoxLayout):
 
     def reset_buttons(self):
         """ Method do reset buttons and close bubbles when reopening menu """
+        self.date_is_valid = False
         self.close_shown_bub()
         self.btn_section.children[2].text = "Seleziona il giorno"
         self.btn_section.children[1].text = "Seleziona il mese"

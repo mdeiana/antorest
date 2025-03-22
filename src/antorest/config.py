@@ -22,9 +22,14 @@ insignia_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
                 + r"\insignia_2.png"
 background_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
                     + r"\background_v1.png"
+
+# Dictionaries for date manipulation
 mese = {1:'Gennaio', 2:'Febbraio', 3:'Marzo', 4:'Aprile', 5:'Maggio',
         6:'Giugno', 7:'Luglio', 8:'Agosto', 9:'Settembre', 10:'Ottobre',
         11:'Novembre', 12:'Dicembre'}
+esem = {v: k for k, v in mese.items()}
+giorno = {0:'Lunedì', 1:'Martedì', 2:'Mercoledì', 3:'Giovedì', 4:'Venerdì',
+          5:'Sabato', 6:'Domenica'}
 
 # make sure directories exist
 if not os.path.exists(data_dir):
