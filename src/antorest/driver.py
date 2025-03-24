@@ -1,4 +1,4 @@
-"""Groups functions to automatically download and control the Chrome Driver."""
+""" Groups functions to automatically download and control ChromeDriver. """
 
 import os
 import sys
@@ -21,8 +21,17 @@ driver_version_page = 'https://googlechromelabs.github.io/chrome-for-testing/'
 driver_dl_page = 'https://googlechromelabs.github.io/chrome-for-testing/'\
                  'known-good-versions-with-downloads.json'
 
-# suppress superfluous logging by `requests`
-#logging.getLogger('requests').setLevel(logging.WARNING)
+# ==================== Classes ========================
+
+class Controller():
+    """ Controller class for several routines that need to be threaded. """
+    def __init__(self):
+        pass
+    
+
+
+
+# ==================== Functions ========================
 
 def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     """
@@ -163,6 +172,20 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     Clock.schedule_once(update_status)
 
     return driver_path
+
+
+def control_func(killswitch, prop, dispatcher):
+    status_str = ''
+    update_status = lambda dt: prop.set(dispatcher, status_str)
+
+    # check if main thread wants to kill this subthread
+    if killswitch():
+            logger.debug('killswitch flipped')
+            return
+    
+    # calculate time delta every .5 seconds
+
+
 
 if __name__ == '__main__':
     test_dir = os.path.join(os.path.realpath(os.path.curdir), 'driver')

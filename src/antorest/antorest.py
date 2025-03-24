@@ -66,11 +66,18 @@ class ButtonsLayout(BoxLayout):
     spacing = 50
 
     # State to keep
-    dl_thread = None
     driver_status = None
+    dl_thread = None
+    timer_status = None
+    booking_thread = None
+    booking_thread_killswitch = False
 
-    def __init__(self, driver_status, *args, **kwargs):
+    def __init__(self, driver_status, timer_status, *args, **kwargs):
+
+        # Kivy Properties to alter text of labels in other layouts
         self.driver_status = driver_status
+        self.timer_status = timer_status
+
         super().__init__(*args, **kwargs)
 
         # Register events to propagate to main App class
@@ -90,6 +97,7 @@ class ButtonsLayout(BoxLayout):
         book_btn = Button(text="Prenota!",
                           size_hint = [0.5, 0.5],
                           pos_hint = {'top': 0.75})
+        book_btn.bind(on_press=self.schedule_booking_task)
 
         # Add buttons in order
         self.add_widget(driver_btn)
@@ -117,6 +125,29 @@ class ButtonsLayout(BoxLayout):
                                               self.driver_status,
                                               self.parent))
         self.dl_thread.start()
+
+    def schedule_booking_task(self, *args):
+        """ Interface to manage threading of driver.control_func """
+
+        thread = self.booking_thread
+        if thread is not None and thread.is_alive():
+            self.booking_thread_killswitch = True
+            self.parent.reset_timer_l()
+            return
+        
+        # calculate target date
+        
+
+        # spawn thread
+        self.booking_thread_killswitch = False
+        self.booking_thread = \
+            threading.Thread(target=driver.control_func,
+                            args=(lambda: self.booking_thread_killswitch,
+                                  self.timer_status,
+                                  self.parent))
+        self.booking_thread.start()
+        
+
 
 
 class DayBubble(Bubble):
@@ -365,7 +396,7 @@ class RootLayout(BoxLayout):
 
     # Sections of main UI
     header = Header()
-    buttons = ButtonsLayout(driver_status)
+    buttons = ButtonsLayout(driver_status, timer_status)
     date = DateLayout()
     labels = LabelsLayout()
 
@@ -398,7 +429,11 @@ class RootLayout(BoxLayout):
     def on_task_status(self, obj, value):
         self.labels.children[1].text = f"{value}"
     def on_timer_status(self, obj, value):
-        self.labels.children[0].text = f"Operazione tra: {value}"
+        self.labels.children[0].text = f"[b]Operazione tra[/b]: {value}"
+
+    # Easy handle to reset lable text
+    def reset_timer_l(self):
+        self.labels.children[0].text = "Nessuna operazione programmata"
 
     # Toggle between main buttons and date selection layouts
     def toggle_date_layout(self, *args):
@@ -411,6 +446,18 @@ class RootLayout(BoxLayout):
             self.curr_layout = 'buttons'
             self.remove_widget(self.date)
             self.add_widget(self.buttons, 1)
+
+    # Synchornize system clock against NTP server
+    def synchronize_system_clock(self):
+        pass
+
+    # Start threaded countdown
+    def start_countdown(self):
+        pass
+
+    # Countdown method that will call ChromeDriver booking script
+    def countdown(self):
+        pass
 
     def set_target_date(self, *args):
         text = '[b]Data impostata:[/b] ' + self.date.selected_date
