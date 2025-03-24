@@ -8,6 +8,7 @@ import shutil
 import logging
 import zipfile
 import requests
+import threading
 from bs4 import BeautifulSoup
 from kivy.clock import Clock
 from kivy.utils import escape_markup
@@ -25,10 +26,59 @@ driver_dl_page = 'https://googlechromelabs.github.io/chrome-for-testing/'\
 
 class Controller():
     """ Controller class for several routines that need to be threaded. """
-    def __init__(self):
+    # References to Kivy objects
+    root_layout = None
+    task_status_prop = None
+
+    # State to manage and terminate threads
+    threads = {}
+    killswitches = {}
+    
+    def __init__(self, root_layout):
+        self.root_layout = root_layout
+        self.task_status_prop = root_layout.property('timer_status')
         pass
     
+    def schedule_task(self):
+        """ Instance method responsible for thread startups """
+        thread = self.threads.get('timer', None)
 
+        # failsafe, you never know
+        if thread is not None and thread.is_alive():
+            logger.error('a timer thread already exists!')
+            return
+        
+        self.killswitches['timer'] = False
+        self.threads['timer'] = threading.Thread(target=self.timer_th)
+        self.threads['timer'].start()
+
+
+    def timer_th(self):
+        """ Main timekeeping func that will spawn other threads in due time """
+
+        # calculate time delta every .5 seconds
+        logger.debug('timer_th started')
+
+        for i in range(20, 0, -1):
+            # check if main thread wants to kill this subthread
+            if self.killswitches['timer']:
+                    logger.debug('killswitch flipped')
+                    return
+            self.update_label(str(i))
+            time.sleep(0.5)
+
+
+    def update_label(self, status_str):
+        """ Update text of Kivy label by means of passed property """
+        update_status = \
+            lambda dt: self.task_status_prop.set(self.root_layout, status_str)
+        Clock.schedule_once(update_status)
+
+    def unschedule_task(self):
+        """ Abort scheduled task by signaling all threads to exit """
+
+        for name in self.threads.keys():
+            self.killswitches[name] = True
 
 
 # ==================== Functions ========================
@@ -172,18 +222,6 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     Clock.schedule_once(update_status)
 
     return driver_path
-
-
-def control_func(killswitch, prop, dispatcher):
-    status_str = ''
-    update_status = lambda dt: prop.set(dispatcher, status_str)
-
-    # check if main thread wants to kill this subthread
-    if killswitch():
-            logger.debug('killswitch flipped')
-            return
-    
-    # calculate time delta every .5 seconds
 
 
 

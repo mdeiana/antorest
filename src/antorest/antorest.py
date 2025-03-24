@@ -82,6 +82,7 @@ class ButtonsLayout(BoxLayout):
 
         # Register events to propagate to main App class
         self.register_event_type('on_toggle_menu')
+        self.register_event_type('on_schedule_booking')
 
         # Build buttons
         driver_btn = Button(text="Aggiorna ChromeDriver",
@@ -97,20 +98,20 @@ class ButtonsLayout(BoxLayout):
         book_btn = Button(text="Prenota!",
                           size_hint = [0.5, 0.5],
                           pos_hint = {'top': 0.75})
-        book_btn.bind(on_press=self.schedule_booking_task)
+        book_btn.bind(on_press=self.schedule_booking)
 
         # Add buttons in order
         self.add_widget(driver_btn)
         self.add_widget(date_btn)
         self.add_widget(book_btn)
 
-    def on_toggle_menu(self, *args):
-        """ Event to signal that menu switch should occurr """
-        pass
-
     def toggle_menu(self, *args):
         """ Method to bind to buttons to trigger event dispatch """
         self.dispatch('on_toggle_menu', 0)
+
+    def on_toggle_menu(self, *args):
+        """ Event to signal that menu switch should occurr """
+        pass
 
     def update_chromedriver(self, *args):
         """ Interface to manage threading of driver.download_chromedriver """
@@ -126,28 +127,13 @@ class ButtonsLayout(BoxLayout):
                                               self.parent))
         self.dl_thread.start()
 
-    def schedule_booking_task(self, *args):
-        """ Interface to manage threading of driver.control_func """
+    def schedule_booking(self, *args):
+        """ Method to bind to buttons to trigger event dispatch """
+        self.dispatch('on_schedule_booking')
 
-        thread = self.booking_thread
-        if thread is not None and thread.is_alive():
-            self.booking_thread_killswitch = True
-            self.parent.reset_timer_l()
-            return
-        
-        # calculate target date
-        
-
-        # spawn thread
-        self.booking_thread_killswitch = False
-        self.booking_thread = \
-            threading.Thread(target=driver.control_func,
-                            args=(lambda: self.booking_thread_killswitch,
-                                  self.timer_status,
-                                  self.parent))
-        self.booking_thread.start()
-        
-
+    def on_schedule_booking(self, *args):
+        """ Event to signal booking task should be scheduled / unscheduled """
+        pass
 
 
 class DayBubble(Bubble):
@@ -401,11 +387,18 @@ class RootLayout(BoxLayout):
     labels = LabelsLayout()
 
     # Other control state
-    dl_thread: threading.Thread = None
+    dl_thread : threading.Thread = None
     curr_layout = 'buttons'
+    task_is_scheduled = False
+
+    # Instance of control class to manage threading of driver routines
+    controller : driver.Controller = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+        # Instanciate controller here in order to pass `self` instance
+        self.controller = driver.Controller(self)
 
         # Background graphics
         with self.canvas.before:
@@ -415,6 +408,7 @@ class RootLayout(BoxLayout):
 
         # Bindings for buttons that interact at RootLayout level
         self.buttons.bind(on_toggle_menu=self.toggle_date_layout)
+        self.buttons.bind(on_schedule_booking=self.toggle_task_scheduled)
         self.date.bind(on_toggle_menu=self.toggle_date_layout)
         self.date.bind(on_submit_date=self.set_target_date)
 
@@ -446,6 +440,16 @@ class RootLayout(BoxLayout):
             self.curr_layout = 'buttons'
             self.remove_widget(self.date)
             self.add_widget(self.buttons, 1)
+
+    # Schedule booking task, but if one's already scheduled, unschedule it
+    def toggle_task_scheduled(self, *args):
+        if self.task_is_scheduled:
+            self.task_is_scheduled = False
+            self.controller.unschedule_task()
+            self.reset_timer_l()
+        else:
+            self.task_is_scheduled = True
+            self.controller.schedule_task()
 
     # Synchornize system clock against NTP server
     def synchronize_system_clock(self):
