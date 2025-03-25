@@ -8,6 +8,7 @@ import shutil
 import logging
 import zipfile
 import requests
+import datetime
 import threading
 from bs4 import BeautifulSoup
 from kivy.clock import Clock
@@ -17,15 +18,16 @@ from . import config
 
 logger = logging.getLogger(__name__)
 
-# Constant Values
+# ============================== Constant Values ==============================
 driver_version_page = 'https://googlechromelabs.github.io/chrome-for-testing/'
 driver_dl_page = 'https://googlechromelabs.github.io/chrome-for-testing/'\
                  'known-good-versions-with-downloads.json'
 
-# ==================== Classes ========================
 
+# ================================== Classes ==================================
 class Controller():
     """ Controller class for several routines that need to be threaded. """
+
     # References to Kivy objects
     root_layout = None
     task_status_prop = None
@@ -40,33 +42,88 @@ class Controller():
         pass
     
     def schedule_task(self):
-        """ Instance method responsible for thread startups """
-        thread = self.threads.get('timer', None)
+        """ Frontend for startup of initial timer thread """
+        self.start_thread('timer')
 
-        # failsafe, you never know
+    def start_thread(self, name):
+        """ Internal method that registers new thread and its killswitch """
+
+        # Failsafe: if thread with this name exists, don't spawn it again
+        thread = self.threads.get(name, None)
         if thread is not None and thread.is_alive():
-            logger.error('a timer thread already exists!')
+            logger.error(f'{name} thread already exists!')
             return
         
-        self.killswitches['timer'] = False
-        self.threads['timer'] = threading.Thread(target=self.timer_th)
-        self.threads['timer'].start()
+        try:
+            target_fn = getattr(self, name + '_th')
+        except AttributeError:
+            logger.error(f"you forgot to implement {name+'_th'}, you imbecile")
+            return
+
+        self.killswitches[name] = False
+        self.threads[name] = threading.Thread(target=target_fn)
+        self.threads[name].start()
+
+    def stop_thread(self, name):
+        """ Internal method for graceful termination of target thread """
+
+        if not self.threads.get(name, False):
+            logger.error(f"tried to stop thread {name}, but it doesn't exist")
+            return
+        
+        self.killswitches[name] = True
 
 
     def timer_th(self):
         """ Main timekeeping func that will spawn other threads in due time """
-
-        # calculate time delta every .5 seconds
         logger.debug('timer_th started')
 
-        for i in range(20, 0, -1):
+        # keep track of spawned subthreads to avoid logging errors
+        telemetry_running = False
+        driver_running = False
+
+        while True:
             # check if main thread wants to kill this subthread
             if self.killswitches['timer']:
-                    logger.debug('killswitch flipped')
-                    return
-            self.update_label(str(i))
+                logger.debug('timer_th terminating')
+                return
+            
+            # calculate time delta every .5 seconds or so
+            target_date = self.root_layout.target_date
+            now = datetime.datetime.now()
+            time_delta: datetime.timedelta = target_date - now
+
+            # craft and update label string
+            raw_str: str = time_delta.__str__()
+            raw_str = raw_str.replace('days', 'giorni')
+            timer_str = raw_str.split('.')[0]
+            self.update_label(timer_str)
+
+            seconds_to_target = time_delta.total_seconds()
+
+            # when we're close, start gathering network metrics
+            if not telemetry_running and seconds_to_target < 2*60*60:
+                telemetry_running = True
+                self.start_thread('telemetry')
+
+            # when we're really close, stop telemetrying and start driving
+            if not driver_running and seconds_to_target < 2*60:
+                self.stop_thread('telemetry')
+                self.start_thread('driver')
+
+            # when we're there, have one last update and prepare to exit
+            if seconds_to_target <= 0:
+                timer_str = "[b][color=00FF00]00:00:00[/color][/b]"
+                self.update_label(timer_str)
+                self.stop_thread('timer')
+
+            # don't hog the CPU
             time.sleep(0.5)
 
+
+    def telemetry_th(self):
+        """ Determine target server clock bias and network latency """
+        
 
     def update_label(self, status_str):
         """ Update text of Kivy label by means of passed property """
@@ -77,12 +134,19 @@ class Controller():
     def unschedule_task(self):
         """ Abort scheduled task by signaling all threads to exit """
 
+        killed_threads = 0
         for name in self.threads.keys():
             self.killswitches[name] = True
+            killed_threads += 1
+
+        logger.debug(f'terminated {killed_threads} threads')
+
+    # Synchornize system clock against NTP server
+    def synchronize_system_clock(self):
+        pass
 
 
-# ==================== Functions ========================
-
+# ================================= Functions =================================
 def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     """
     Downloads the latest stable version of ChromeDriver automatically.

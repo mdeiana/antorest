@@ -25,11 +25,12 @@ from kivy.app import App
 from kivy.clock import Clock
 from kivy.uix.label import Label
 from kivy.uix.image import Image
-from kivy.graphics import Rectangle
 from kivy.uix.button import Button
-from kivy.uix.bubble import Bubble, BubbleContent, BubbleButton
+from kivy.core.window import Window
+from kivy.graphics import Rectangle
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
+from kivy.uix.bubble import Bubble, BubbleContent, BubbleButton
 from kivy.properties import ListProperty, StringProperty, NumericProperty
 
 from . import config, driver
@@ -322,8 +323,7 @@ class DateLayout(BoxLayout):
         dt = datetime.datetime(year, mon_number, day, 0) - threshold
         hours = dt.total_seconds() / (60*60)
         logger.debug(f'threshold: {threshold}')
-        logger.debug(f'dt: {dt}')
-        logger.debug(f'hours: {hours}')
+        logger.debug(f"hours from today's past midnight: {hours}")
 
         if hours < 96.0:
             date = ' '.join([weekday, str(day), mon, str(year)])
@@ -390,6 +390,7 @@ class RootLayout(BoxLayout):
     dl_thread : threading.Thread = None
     curr_layout = 'buttons'
     task_is_scheduled = False
+    target_date = None
 
     # Instance of control class to manage threading of driver routines
     controller : driver.Controller = None
@@ -421,9 +422,9 @@ class RootLayout(BoxLayout):
     def on_driver_status(self, obj, value):
         self.labels.driver_l.text = f"[b]ChromeDriver[/b]: {value}"
     def on_task_status(self, obj, value):
-        self.labels.children[1].text = f"{value}"
+        self.labels.date_l.text = f"{value}"
     def on_timer_status(self, obj, value):
-        self.labels.children[0].text = f"[b]Operazione tra[/b]: {value}"
+        self.labels.timer_l.text = f"[b]Operazione tra[/b]: {value}"
 
     # Easy handle to reset lable text
     def reset_timer_l(self):
@@ -431,6 +432,9 @@ class RootLayout(BoxLayout):
 
     # Toggle between main buttons and date selection layouts
     def toggle_date_layout(self, *args):
+        if self.task_is_scheduled:
+            return
+
         if self.curr_layout == 'buttons':
             self.curr_layout = 'date'
             self.date.reset_buttons()
@@ -443,29 +447,32 @@ class RootLayout(BoxLayout):
 
     # Schedule booking task, but if one's already scheduled, unschedule it
     def toggle_task_scheduled(self, *args):
+
+        # If the selected date isn't valid, no-op
+        if not self.date.date_is_valid:
+            logger.error('attempt to schedule booking for non-valid date')
+            return
+        
         if self.task_is_scheduled:
             self.task_is_scheduled = False
             self.controller.unschedule_task()
             self.reset_timer_l()
+            self.buttons.children[0].text = 'Prenota!'
         else:
             self.task_is_scheduled = True
             self.controller.schedule_task()
-
-    # Synchornize system clock against NTP server
-    def synchronize_system_clock(self):
-        pass
-
-    # Start threaded countdown
-    def start_countdown(self):
-        pass
-
-    # Countdown method that will call ChromeDriver booking script
-    def countdown(self):
-        pass
+            self.buttons.children[0].text = 'Annulla prenotazione'
 
     def set_target_date(self, *args):
+        # Change label text
         text = '[b]Data impostata:[/b] ' + self.date.selected_date
         self.labels.date_l.text = text
+
+        # Create datetime object based on date
+        coordinates = self.date.selected_date.split()
+        self.target_date = datetime.datetime(int(coordinates[3]),
+                                             config.esem[coordinates[2]],
+                                             int(coordinates[1]))
 
     def fix_background(self, *args):
         """ Workaround for what's probably a bug that messes up background """
@@ -473,10 +480,19 @@ class RootLayout(BoxLayout):
 
 class AntoRest(App):
     def build(self):
-        return RootLayout()
+        self.root = RootLayout()
+        Window.bind(on_request_close=self.on_request_close)
+        return self.root
     
     def on_start(self):
         pass
+
+    def on_request_close(self, *args):
+        logger.debug('caught window close event')
+        self.root.controller.unschedule_task()
+        self.stop()
+        return True
+
 
 def run():
     libs = ("requests", "urllib3", "urllib3.connectionpool")
