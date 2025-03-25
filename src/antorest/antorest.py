@@ -325,8 +325,6 @@ class DateLayout(BoxLayout):
         threshold = datetime.datetime(now.year, now.month, now.day, 0)
         dt = datetime.datetime(year, mon_number, day, 0) - threshold
         hours = dt.total_seconds() / (60*60)
-        logger.debug(f'threshold: {threshold}')
-        logger.debug(f"hours from today's past midnight: {hours}")
 
         if hours < 96.0:
             date = ' '.join([weekday, str(day), mon, str(year)])

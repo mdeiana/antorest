@@ -35,14 +35,22 @@ class Controller():
     # State to manage and terminate threads
     threads = {}
     killswitches = {}
+
+    # Other state
+    target_date = None
     
     def __init__(self, root_layout):
         self.root_layout = root_layout
         self.task_status_prop = root_layout.property('timer_status')
-        pass
+        
     
     def schedule_task(self):
         """ Frontend for startup of initial timer thread """
+        
+        # calculate unrefined date for when we must act to book the spot
+        delta = datetime.timedelta(3, 0, 0, 0)
+        self.target_date = self.root_layout.target_date - delta
+
         self.start_thread('timer')
 
     def start_thread(self, name):
@@ -89,9 +97,8 @@ class Controller():
                 return
             
             # calculate time delta every .5 seconds or so
-            target_date = self.root_layout.target_date
             now = datetime.datetime.now()
-            time_delta: datetime.timedelta = target_date - now
+            time_delta: datetime.timedelta = self.target_date - now
 
             # craft and update label string
             raw_str: str = time_delta.__str__()
