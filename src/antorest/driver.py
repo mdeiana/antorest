@@ -123,7 +123,7 @@ class Controller():
 
     def telemetry_th(self):
         """ Determine target server clock bias and network latency """
-        
+
 
     def update_label(self, status_str):
         """ Update text of Kivy label by means of passed property """
@@ -168,15 +168,12 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     dispatcher : EventDispatcher instance
         This parameter will be passed as argument to Kivy property methods
         such as `set`: it should be the instance of whatever `EventDispatcher`-
-        derived object is calling this function. It remains unclear whether
-        this object needs to also be the one where the properties are declared,
-        or whether the two can be different.
+        derived object possesses the property.
 
     Returns
     -------
     str
-        The absolute path to the downloaded chromedriver.exe, which should be
-        `f'{dir_path}/chromedriver-win64/chromedriver.exe'`
+        The absolute path to the downloaded chromedriver.exe
     None
         If the retrieval of the versions page fails (interpreted as there
         being no Internet connection)
@@ -288,7 +285,7 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     return driver_path
 
 
-
+# =================================== Tests ===================================
 if __name__ == '__main__':
     test_dir = os.path.join(os.path.realpath(os.path.curdir), 'driver')
     if not os.path.exists(test_dir):

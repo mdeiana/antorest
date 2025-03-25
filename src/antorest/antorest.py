@@ -37,8 +37,10 @@ from . import config, driver
 
 logger = logging.getLogger(__name__)
 
+#========================= Custom Widgets and Layouts =========================
 class Header(BoxLayout):
     """ Header with logo and insignia """
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -164,6 +166,7 @@ class DayBubble(Bubble):
     def extract_day(self, btn_obj):
         day = int(btn_obj.text)
         self.day_selection = day
+
 
 class MonthBubble(Bubble):
     """ Bubble for month (name) selection """
@@ -478,6 +481,8 @@ class RootLayout(BoxLayout):
         """ Workaround for what's probably a bug that messes up background """
         self.rekt.size = self.size
 
+
+#============================ AntoRest Application ============================
 class AntoRest(App):
     def build(self):
         self.root = RootLayout()
@@ -494,6 +499,7 @@ class AntoRest(App):
         return True
 
 
+#================================= Entrypoint =================================
 def run():
     libs = ("requests", "urllib3", "urllib3.connectionpool")
     config.root_logger(debug=True, path='')
@@ -501,6 +507,7 @@ def run():
 
     antorest = AntoRest()
     antorest.run()
+
 
 if __name__ == "__main__":
     
