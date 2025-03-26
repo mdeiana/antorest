@@ -11,7 +11,9 @@ import platformdirs
 appname = "AntoRest"
 data_dir = platformdirs.user_data_dir(appname, False)
 driver_dir = os.path.join(data_dir, 'chromedriver-win64')
+driver_path = os.path.join(driver_dir, 'chromedriver.exe')
 logs_dir = os.path.join(data_dir, 'logs')
+
 logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
             + r"\static_logo_v2.png"
 animated_logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \

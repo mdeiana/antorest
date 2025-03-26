@@ -138,4 +138,23 @@ needed in the future for reference
         root.add_widget(task_l)
         root.add_widget(timer_l)
         return root
+
+
+# driver.py, Controller, get_to_target_page
+        dump_n = 0
+        while True:
+            dump_n += 1
+            sel_dump_name = 'sel_dump_'+ str(dump_n) +'.html'
+            rend_dump_name = 'rend_dump_'+ str(dump_n) +'.html'
+            try:
+                button_lmnt = WebDriverWait(driver, 20).until(
+                    EC.presence_of_element_located((By.ID, 'b1')))
+                button_lmnt.click()
+            finally:
+                with open(os.path.join(dump_dir, sel_dump_name), 'w') as f:
+                    f.write(driver.page_source)
+                with open(os.path.join(dump_dir, rend_dump_name), 'w') as f:
+                    f.write(driver.execute_script("return "
+                                        +"document.documentElement.outerHTML"))
+                input()
 """

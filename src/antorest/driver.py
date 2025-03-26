@@ -14,7 +14,19 @@ from bs4 import BeautifulSoup
 from kivy.clock import Clock
 from kivy.utils import escape_markup
 
-from . import config
+# Selenium imports
+from selenium.webdriver.chrome.webdriver import WebDriver
+from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+
+if __package__ is not None:
+    from . import config
+else:
+    dump_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    dump_dir = os.path.join(os.path.dirname(dump_dir), 'test')
+    import config
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +34,9 @@ logger = logging.getLogger(__name__)
 driver_version_page = 'https://googlechromelabs.github.io/chrome-for-testing/'
 driver_dl_page = 'https://googlechromelabs.github.io/chrome-for-testing/'\
                  'known-good-versions-with-downloads.json'
+login_page = 'https://vpn.ctmcagliari.it:9443/remote/login?lang=en'
+
+credentials_path = os.path.join(config.data_dir, 'credentials.txt')
 
 
 # ================================== Classes ==================================
@@ -36,14 +51,25 @@ class Controller():
     threads = {}
     killswitches = {}
 
+    # ChromeDriver instance to share across all methods
+    driver: WebDriver = None
+    options: Options = None
+    driver_status = ''
+
+    # Network statistics
+    server_clock_biases = []
+    latencies = []
+
     # Other state
+    username = None
+    password = None
     target_date = None
     
     def __init__(self, root_layout):
         self.root_layout = root_layout
         self.task_status_prop = root_layout.property('timer_status')
         
-    
+    # --------------------------- Thread Management ---------------------------
     def schedule_task(self):
         """ Frontend for startup of initial timer thread """
         
@@ -51,7 +77,26 @@ class Controller():
         delta = datetime.timedelta(3, 0, 0, 0)
         self.target_date = self.root_layout.target_date - delta
 
+        self.init_driver()
         self.start_thread('timer')
+
+    def unschedule_task(self):
+        """ Abort scheduled task by signaling all threads to exit """
+
+        killed_threads = 0
+        for name in self.threads.keys():
+            self.killswitches[name] = True
+            killed_threads += 1
+
+        logger.debug(f'terminated {killed_threads} threads')
+
+        if self.driver is not None:
+            last_page = self.driver.current_url
+            self.driver.quit()
+            logger.debug('terminated driver which had status:')
+            logger.debug(f'\t{self.driver_status}')
+            logger.debug('and was at page:')
+            logger.debug(f'\t{last_page}')
 
     def start_thread(self, name):
         """ Internal method that registers new thread and its killswitch """
@@ -82,6 +127,7 @@ class Controller():
         self.killswitches[name] = True
 
 
+    #--------------------------- Threaded functions ---------------------------
     def timer_th(self):
         """ Main timekeeping func that will spawn other threads in due time """
         logger.debug('timer_th started')
@@ -111,6 +157,7 @@ class Controller():
             # when we're close, start gathering network metrics
             if not telemetry_running and seconds_to_target < 2*60*60:
                 telemetry_running = True
+                self.start_driver()
                 self.start_thread('telemetry')
 
             # when we're really close, stop telemetrying and start driving
@@ -127,26 +174,123 @@ class Controller():
             # don't hog the CPU
             time.sleep(0.5)
 
-
     def telemetry_th(self):
         """ Determine target server clock bias and network latency """
+        try:
+            self.get_to_target_page()
+        except:
+            logger.error('something went wrong when driving. last status: ')
+            logger.error(f'\t{self.driver_status}')
+            sys.exit(1)
+
+        driver = self.driver
+        page = driver.current_url
+        
+        # TODO automatically determine server clock bias
+        # TODO get more sophisticated analysis of network latency
+
+        # for now, we'll take the lowest round-trip time, divide it by half,
+        # then add 1ms for good measure.
+
+        
 
 
+
+    # ------------------------ ChromeDriver operations ------------------------
+    def init_driver(self):
+        """ Configure the webdriver instance, get credentials """
+        
+        try:
+            with open(credentials_path, 'r') as f:
+                self.username = f.readline()
+                self.password = f.readline()
+        except FileNotFoundError:
+            logger.critical('you forgot to prompt for credentials, you doofus')
+            sys.exit(1)
+        
+        self.chrome_options = Options()
+        self.chrome_options.add_argument(
+            f'--executable_path={config.driver_path}')
+        
+        logger.debug('driver initialized')
+
+    def start_driver(self):
+        if self.driver is not None:
+            logger.error('attempt to init chromedriver but instance exists')
+            return
+        
+        if self.chrome_options is None:
+            logger.error('attempt to start chromedriver before init')
+            return
+
+        self.driver = WebDriver(self.chrome_options)
+        logger.debug('driver started')
+
+    def get_to_target_page(self):
+        """ Use ChromeDriver to get to the second last page """
+        driver = self.driver
+        driver.get(login_page)
+
+        # login
+        form_lmnt = WebDriverWait(driver, 20).until(
+            EC.presence_of_element_located((By.CLASS_NAME, 'wide-inputs')))
+        button_lmnt = driver.find_element(By.ID, 'login_button')
+        
+        input_fields = form_lmnt.find_elements(By.TAG_NAME, 'input')
+        input_fields[0].send_keys(self.username.strip())
+        input_fields[1].send_keys(self.password.strip())
+        button_lmnt.click()
+        self.driver_status = 'submitted login'
+
+        # confirm login if prompted
+        button_xpath = '//a[contains(text(), "Log in Anyway")]'
+        try:
+            button_lmnt = WebDriverWait(driver, 5).until(
+                EC.presence_of_element_located((By.XPATH, button_xpath)))
+            button_lmnt.click()
+            self.driver_status = 'confirmed login'
+        except TimeoutError:
+            self.driver_status = 'login confirmation not requested'
+
+        # enter 'totem'
+        button_lmnt = WebDriverWait(driver, 20).until(
+            EC.presence_of_all_elements_located((By.CLASS_NAME, 'card-header'))
+            )[0]
+        button_lmnt.click()
+        self.driver_status = 'entered totem'
+
+        # change tabs!!!
+        WebDriverWait(driver, 10).until(EC.number_of_windows_to_be(2))
+        new_tab = driver.window_handles[-1]
+        driver.switch_to.window(new_tab)
+
+        # navigate to date selection page
+        button_lmnt = WebDriverWait(driver, 20).until(
+                    EC.presence_of_element_located((By.ID, 'b1')))
+        button_lmnt.click()
+        self.driver_status = 'entered richieste'
+
+        button_lmnt = WebDriverWait(driver, 20).until(
+            EC.presence_of_element_located((By.ID, 'b1')))
+        button_lmnt.click()
+        self.driver_status = 'entered prossimi 210 giorni'
+
+        # select correct day
+        xpath = '//div[@class="WDT"][contains(., "sab ")]'\
+              +'[contains(., " mar")][.//span[contains(text(), "29")]]'
+        day_lmnt = driver.find_element(By.XPATH, xpath)
+        day_lmnt.click()
+        self.driver_status = 'entered correct day'
+
+
+
+    # ----------------------------- Utils and GUI -----------------------------
     def update_label(self, status_str):
         """ Update text of Kivy label by means of passed property """
         update_status = \
             lambda dt: self.task_status_prop.set(self.root_layout, status_str)
         Clock.schedule_once(update_status)
 
-    def unschedule_task(self):
-        """ Abort scheduled task by signaling all threads to exit """
-
-        killed_threads = 0
-        for name in self.threads.keys():
-            self.killswitches[name] = True
-            killed_threads += 1
-
-        logger.debug(f'terminated {killed_threads} threads')
 
     # Synchornize system clock against NTP server
     def synchronize_system_clock(self):
@@ -293,7 +437,8 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
 
 
 # =================================== Tests ===================================
-if __name__ == '__main__':
+
+def automatic_download_test():
     test_dir = os.path.join(os.path.realpath(os.path.curdir), 'driver')
     if not os.path.exists(test_dir):
         os.mkdir(test_dir)
@@ -320,3 +465,34 @@ if __name__ == '__main__':
         f.write('lmao')
 
     logger.info(f'driver is in: {download_chromedriver(test_dir)}')
+
+
+#---------------------- threaded driver controller tests ----------------------
+def webpage_navigation_test():
+    global Clock
+    if Clock:
+        del Clock
+
+    class MockClock():
+        def schedule_once(self, *args):
+            pass
+    
+    class MockLayout():
+        def property(self, *args):
+            pass
+
+    Clock = MockClock()
+    mock_layout = MockLayout()
+    controller = Controller(mock_layout)
+
+    controller.init_driver()
+    controller.start_driver()
+    controller.get_to_target_page()
+
+    # don't hang any threads
+    controller.unschedule_task()
+
+
+if __name__ == '__main__':
+    #automatic_download_test()
+    webpage_navigation_test()
