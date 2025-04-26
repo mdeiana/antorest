@@ -406,7 +406,7 @@ class RootLayout(BoxLayout):
         with self.canvas.before:
             self.rekt = Rectangle(size=self.size, pos=self.pos,
                       source=config.background_dir)
-        Clock.schedule_once(self.fix_background)
+        self.bind(pos=self.update_background, size=self.update_background)
 
         # Bindings for buttons that interact at RootLayout level
         self.buttons.bind(on_toggle_menu=self.toggle_date_layout)
@@ -475,9 +475,10 @@ class RootLayout(BoxLayout):
                                              config.esem[coordinates[2]],
                                              int(coordinates[1]))
 
-    def fix_background(self, *args):
-        """ Workaround for what's probably a bug that messes up background """
+    def update_background(self, *args):
+        """ Resize background image when root layout size or pos changes """
         self.rekt.size = self.size
+        self.rekt.pos = self.pos
 
 
 #============================ AntoRest Application ============================

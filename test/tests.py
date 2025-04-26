@@ -1,5 +1,7 @@
 import os
 import logging
+import datetime
+import threading
 
 from antorest import antorest, config, driver
 
@@ -39,6 +41,61 @@ def gui_init_test():
 
     pass
 
+def temp():
+    libs = ("requests", "urllib3", "urllib3.connectionpool")
+    config.root_logger(debug=True, path='')
+    config.disable_libs_logs(libs)
+
+    app = antorest.AntoRest()
+    thread = threading.Thread(target=app.run)
+    thread.start()
+    logging.debug('started app thread')
+
+    controller = app.root.controller
+    driver = controller.driver
+    logging.debug('got controller and driver')
+
+    controller.init_driver()
+    controller.start_driver()
+    controller.get_to_target_page()
+    logging.debug('got to target page')
+
+    logging.debug('starting script execution')
+    script = """ff(document.querySelector('li[i="CGD"]'))"""
+    driver.execute_script(script)
+    logging.debug('ran ff(this)')
+
+    script = """clk(16)"""
+    driver.execute_script(script)
+    logging.debug('ran clk(16)')
+
+class MockController(antorest.driver.Controller):
+    def __init__(self):
+        pass
+
+def manual_driver_script_exec_test():
+    logging.debug('entered temp function')
+    libs = ("requests", "urllib3", "urllib3.connectionpool",
+            "selenium.webdriver.remote.remote_connection")
+    config.root_logger(debug=True, path='')
+    config.disable_libs_logs(libs)
+
+    controller = MockController()
+    controller.target_date = ('sab', 'apr', 26)
+    controller.action_date = datetime.datetime(2025, 4, 23, 00, 20)
+    #controller.action_date = datetime.datetime(2025, 4, 22, 21, 58)
+
+    controller.init_driver()
+    controller.start_driver()
+    controller.get_to_target_page()
+    logging.debug('got to target page')
+    
+    controller.start_thread('countdown')
+    logging.debug('started countdown thread')
+
+    input()
+
+
 if __name__ == '__main__':
     # setup logging
     log_path = os.path.join(config.logs_dir, 'tests_log.txt')
@@ -46,8 +103,11 @@ if __name__ == '__main__':
     logging.info('logging setup; starting')
 
     # tests
-    test_dir = config.data_dir
+    # test_dir = config.data_dir
     # driver_download_test_full(test_dir)
+    
+    
+    manual_driver_script_exec_test()
 
 
     logging.info('tests finished')

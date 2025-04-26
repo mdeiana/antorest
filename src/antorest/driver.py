@@ -11,22 +11,25 @@ import requests
 import datetime
 import threading
 from bs4 import BeautifulSoup
+
+# Modules imports (before Kivy imports for env var config)
+if __package__ is not None:
+    from . import config
+else:
+    os.environ["KIVY_LOG_MODE"] = "MIXED"    
+    import config
+
+# Kivy imports
 from kivy.clock import Clock
 from kivy.utils import escape_markup
 
 # Selenium imports
-from selenium.webdriver.chrome.webdriver import WebDriver
-from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
+from selenium.webdriver.chrome.options import Options
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.chrome.webdriver import WebDriver
 from selenium.webdriver.support import expected_conditions as EC
-
-if __package__ is not None:
-    from . import config
-else:
-    dump_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    dump_dir = os.path.join(os.path.dirname(dump_dir), 'test')
-    import config
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +66,8 @@ class Controller():
     # Other state
     username = None
     password = None
-    target_date = None
+    target_date : tuple = None
+    action_date : datetime.datetime = None
     
     def __init__(self, root_layout):
         self.root_layout = root_layout
@@ -75,7 +79,15 @@ class Controller():
         
         # calculate unrefined date for when we must act to book the spot
         delta = datetime.timedelta(3, 0, 0, 0)
-        self.target_date = self.root_layout.target_date - delta
+        self.action_date = self.root_layout.target_date - delta
+
+        # format strings we'll use to select target date
+        target_date: datetime.datetime = self.root_layout.target_date
+        day_name = config.giorno[target_date.weekday()].lower()[:3] + ' '
+        month_name = ' ' + config.mese[target_date.month].lower()[:3]
+        day_number = target_date.day
+
+        self.target_date = (day_name, month_name, day_number)
 
         self.init_driver()
         self.start_thread('timer')
@@ -132,10 +144,20 @@ class Controller():
         """ Main timekeeping func that will spawn other threads in due time """
         logger.debug('timer_th started')
 
-        # keep track of spawned subthreads to avoid logging errors
-        telemetry_running = False
+        # keep track of whether we're already running a job
         driver_running = False
+        
+        self.start_driver()
+        try:
+            self.get_to_target_page()
+        except:
+            logger.error('something went wrong when driving. last status: ')
+            logger.error(f'\t{self.driver_status}')
+            sys.exit(1)
 
+        # start sampling network delay to refine action date
+        #self.start_thread('telemetry')
+        
         while True:
             # check if main thread wants to kill this subthread
             if self.killswitches['timer']:
@@ -144,7 +166,8 @@ class Controller():
             
             # calculate time delta every .5 seconds or so
             now = datetime.datetime.now()
-            time_delta: datetime.timedelta = self.target_date - now
+            time_delta: datetime.timedelta = self.action_date - now
+            seconds_to_action = time_delta.total_seconds()
 
             # craft and update label string
             raw_str: str = time_delta.__str__()
@@ -152,23 +175,19 @@ class Controller():
             timer_str = raw_str.split('.')[0]
             self.update_label(timer_str)
 
-            seconds_to_target = time_delta.total_seconds()
-
-            # when we're close, start gathering network metrics
-            if not telemetry_running and seconds_to_target < 2*60*60:
-                telemetry_running = True
-                self.start_driver()
-                self.start_thread('telemetry')
-
-            # when we're really close, stop telemetrying and start driving
-            if not driver_running and seconds_to_target < 2*60:
-                self.stop_thread('telemetry')
-                self.start_thread('driver')
+            # when we're close, get a more frequnetly updated timer
+            if not driver_running and seconds_to_action < 2*60:
+                driver_running = True
+                #self.stop_thread('telemetry')
+                self.start_thread('countdown')
 
             # when we're there, have one last update and prepare to exit
-            if seconds_to_target <= 0:
+            if seconds_to_action <= 0:
                 timer_str = "[b][color=00FF00]00:00:00[/color][/b]"
                 self.update_label(timer_str)
+
+                if self.threads.get('countdown', False):
+                    self.stop_thread('countdown')
                 self.stop_thread('timer')
 
             # don't hog the CPU
@@ -176,24 +195,49 @@ class Controller():
 
     def telemetry_th(self):
         """ Determine target server clock bias and network latency """
-        try:
-            self.get_to_target_page()
-        except:
-            logger.error('something went wrong when driving. last status: ')
-            logger.error(f'\t{self.driver_status}')
-            sys.exit(1)
+        logger.debug('telemetry thread started')
 
-        driver = self.driver
-        page = driver.current_url
-        
         # TODO automatically determine server clock bias
         # TODO get more sophisticated analysis of network latency
 
         # for now, we'll take the lowest round-trip time, divide it by half,
-        # then add 1ms for good measure.
+        # then subtract 1ms from it for good measure.
+        # to get latency, make a mock XHR
 
-        
+        while True:
+            # check if thread should die
+            if self.killswitches['telemetry']:
+                logger.debug('telemetry thread terminating')
+                return
+            
+            # TODO refresh page (or use other strat) to prevent auto-logout
 
+    def countdown_th(self):
+        # TODO find a better way than just sleep to ensure page is loaded
+        time.sleep(5)
+
+        # use javascript to select correct button
+        script = """ff(document.querySelector('li[i="CGUR"]'))"""
+        #script = """ff(document.querySelector('li[i="CGD"]'))"""
+        self.driver.execute_script(script)
+
+        while True:
+            # check if thread should die
+            if self.killswitches['countdown']:
+                logger.debug('countdown thread terminating')
+                return
+            
+            # TODO adapt time thresholds based on telemetry data
+            now = datetime.datetime.now()
+            time_delta: datetime.timedelta = self.action_date - now
+            seconds_to_target = time_delta.total_seconds()
+
+            if seconds_to_target <= 0.3:
+                self.book_day(now.hour, now.minute, now.second,
+                              now.microsecond)
+
+            if seconds_to_target <= -0.3:
+                self.stop_thread('countdown')
 
 
     # ------------------------ ChromeDriver operations ------------------------
@@ -216,7 +260,7 @@ class Controller():
 
     def start_driver(self):
         if self.driver is not None:
-            logger.error('attempt to init chromedriver but instance exists')
+            logger.error('attempt to start chromedriver but instance exists')
             return
         
         if self.chrome_options is None:
@@ -249,7 +293,7 @@ class Controller():
                 EC.presence_of_element_located((By.XPATH, button_xpath)))
             button_lmnt.click()
             self.driver_status = 'confirmed login'
-        except TimeoutError:
+        except TimeoutException:
             self.driver_status = 'login confirmation not requested'
 
         # enter 'totem'
@@ -276,12 +320,40 @@ class Controller():
         self.driver_status = 'entered prossimi 210 giorni'
 
         # select correct day
-        xpath = '//div[@class="WDT"][contains(., "sab ")]'\
-              +'[contains(., " mar")][.//span[contains(text(), "29")]]'
-        day_lmnt = driver.find_element(By.XPATH, xpath)
+        day, mon, num = self.target_date
+        logger.debug('self.target_date:')
+        logger.debug(f'\t{self.target_date}')
+        xpath = f'//div[@class="WDT"][contains(., "{day}")]'\
+              +f'[contains(., "{mon}")][.//span[contains(text(), "{num}")]]'
+        day_lmnt = WebDriverWait(driver, 20).until(
+            EC.presence_of_element_located((By.XPATH, xpath)))
         day_lmnt.click()
         self.driver_status = 'entered correct day'
 
+        # click on pointless button
+        xpath = f'//div[@id="b1"]'
+        button_lmnt = WebDriverWait(driver, 20).until(
+            EC.presence_of_element_located((By.XPATH, xpath)))
+        button_lmnt.click()
+        self.driver_status = 'clicked on pointless button'
+
+    def book_day(self, hour, minute, second, microsecond):        
+        # run confirmation function
+        #self.driver.execute_script('clk(16)')
+        script = """var callback = arguments[arguments.length - 1];
+if (typeof window.reqCounter === 'undefined'){
+	window.reqCounter = 1;
+}
+else {
+	window.reqCounter++;
+}
+
+callback(window.reqCounter)
+clk(16);"""
+
+        counter = self.driver.execute_async_script(script)
+        logger.info(f'request {counter} at '\
+                    f'{hour}:{minute}:{second}.{microsecond}')
 
 
     # ----------------------------- Utils and GUI -----------------------------
@@ -478,6 +550,7 @@ def webpage_navigation_test():
             pass
     
     class MockLayout():
+        target_date = datetime.datetime(2025, 4, 11)
         def property(self, *args):
             pass
 
@@ -485,14 +558,21 @@ def webpage_navigation_test():
     mock_layout = MockLayout()
     controller = Controller(mock_layout)
 
-    controller.init_driver()
-    controller.start_driver()
-    controller.get_to_target_page()
+    controller.schedule_task()
+    input()
 
     # don't hang any threads
     controller.unschedule_task()
 
 
 if __name__ == '__main__':
+    # Configure logging for tests
+    config.root_logger(True, '', False)
+    config.disable_libs_logs_recursive(('selenium', 'urllib3'))
+
+    # Paths for testing purposes
+    dump_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    dump_dir = os.path.join(os.path.dirname(dump_dir), 'test')
+
     #automatic_download_test()
     webpage_navigation_test()

@@ -68,3 +68,14 @@ def disable_libs_logs(names:tuple[str] = ()) -> int:
             logging.getLogger(name).disabled = True
             n += 1
     return n
+
+def disable_libs_logs_recursive(names) -> int:
+    assert isinstance(names, tuple), "names must be given in tuple"
+    n = 0
+    existing_loggers = logging.Logger.manager.loggerDict.keys()
+    for logger_name in existing_loggers:
+        for name in names:
+            if name in logger_name:
+                logging.getLogger(logger_name).disabled = True
+                n += 1
+    return n
