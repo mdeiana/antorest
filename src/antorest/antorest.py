@@ -318,8 +318,15 @@ class DateLayout(BoxLayout):
             year += 1
 
         # Compute weekday for status string
-        target = datetime.datetime(year, mon_number, day)
-        weekday = config.giorno[target.weekday()]
+        try:
+            target = datetime.datetime(year, mon_number, day)
+            weekday = config.giorno[target.weekday()]
+        except ValueError:
+            self.selected_date = '[color=FF0000][b]NON VALIDA[/b][/color]'
+            self.date_is_valid = False
+            self.dispatch('on_submit_date')
+            return
+
 
         # Date *must* be at least four days from now
         threshold = datetime.datetime(now.year, now.month, now.day, 0)
@@ -330,6 +337,7 @@ class DateLayout(BoxLayout):
             date = ' '.join([weekday, str(day), mon, str(year)])
             self.selected_date = '[color=FF0000]' + date \
                                 + ' [b]NON VALIDA[/b][/color]'
+            self.date_is_valid = False
             self.dispatch('on_submit_date')
             return
 
@@ -470,6 +478,9 @@ class RootLayout(BoxLayout):
         self.labels.date_l.text = text
 
         # Create datetime object based on date
+        if not self.date.date_is_valid:
+            self.target_date = None
+            return
         coordinates = self.date.selected_date.split()
         self.target_date = datetime.datetime(int(coordinates[3]),
                                              config.esem[coordinates[2]],

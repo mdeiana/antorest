@@ -24,5 +24,6 @@ dependencies = [
     "requests",
     "beautifulsoup4",
     "platformdirs",
-    "selenium"
+    "selenium",
+    "kivy"
 ]
