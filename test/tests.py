@@ -81,9 +81,8 @@ def manual_driver_script_exec_test():
     config.disable_libs_logs(libs)
 
     controller = MockController()
-    controller.target_date = ('sab', 'apr', 26)
-    controller.action_date = datetime.datetime(2025, 4, 23, 00, 20)
-    #controller.action_date = datetime.datetime(2025, 4, 22, 21, 58)
+    controller.target_date = ('sab', 'set', 27)
+    controller.action_date = datetime.datetime(2025, 9, 24, 00, 00)
 
     controller.init_driver()
     controller.start_driver()
