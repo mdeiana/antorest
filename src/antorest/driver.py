@@ -323,6 +323,7 @@ class Controller():
         day, mon, num = self.target_date
         logger.debug('self.target_date:')
         logger.debug(f'\t{self.target_date}')
+        #xpath = f'//div[@class="HDT"][contains(., "{day}")]'\ # sundays
         xpath = f'//div[@class="WDT"][contains(., "{day}")]'\
               +f'[contains(., "{mon}")][.//span[contains(text(), "{num}")]]'
         day_lmnt = WebDriverWait(driver, 20).until(

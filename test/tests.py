@@ -1,4 +1,5 @@
 import os
+import time #temp
 import logging
 import datetime
 import threading
@@ -74,6 +75,17 @@ class MockController(antorest.driver.Controller):
         pass
 
 def manual_driver_script_exec_test():
+    # temp fix lmao
+    action_date = datetime.datetime(2026, 1, 14, 00, 00)
+    while True:
+        now = datetime.datetime.now()
+        time_delta: datetime.timedelta = action_date - now
+        seconds_to_target = time_delta.total_seconds()
+        if seconds_to_target <= 120:
+            break
+        time.sleep(5)
+        
+
     logging.debug('entered temp function')
     libs = ("requests", "urllib3", "urllib3.connectionpool",
             "selenium.webdriver.remote.remote_connection")
@@ -81,8 +93,9 @@ def manual_driver_script_exec_test():
     config.disable_libs_logs(libs)
 
     controller = MockController()
-    controller.target_date = ('sab', 'set', 27)
-    controller.action_date = datetime.datetime(2025, 9, 24, 00, 00)
+    controller.target_date = ('sab', 'gen', 17)
+    #controller.action_date = datetime.datetime(2025, 12, 31, 00, 00)
+    controller.action_date = action_date
 
     controller.init_driver()
     controller.start_driver()
