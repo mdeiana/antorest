@@ -15,8 +15,8 @@ from kivy.config import Config
 
 # Kivy configuration that must happen right after import
 kivy.require('2.3.1')
-from .config import ico_dir
-Config.set('kivy', 'window_icon', ico_dir)
+from .config import ico_path
+Config.set('kivy', 'window_icon', ico_path)
 Config.set('graphics', 'width', '1280')
 Config.set('graphics', 'height', '720')
 
@@ -33,6 +33,7 @@ from kivy.uix.gridlayout import GridLayout
 from kivy.uix.bubble import Bubble, BubbleContent, BubbleButton
 from kivy.properties import ListProperty, StringProperty, NumericProperty
 
+# Internal package modules
 from . import config, driver
 
 logger = logging.getLogger(__name__)
@@ -49,9 +50,9 @@ class Header(BoxLayout):
         self.size_hint = [1, 0.45]
 
         # Build the header section
-        insignia = Image(source=config.insignia_dir,
+        insignia = Image(source=config.insignia_path,
                          size_hint=[1, 0.35])
-        logo = Image(source=config.animated_logo_dir,
+        logo = Image(source=config.animated_logo_path,
                      fit_mode="contain",
                      anim_delay=0.67)
 
@@ -144,6 +145,7 @@ class DayBubble(Bubble):
 
     # Geometry
     size_hint = [1, 0.30]
+    arrow_pos = 'bottom_left'
 
     # Widget that's going to hold all the buttons
     popup = BubbleContent()
@@ -201,14 +203,14 @@ class DateLayout(BoxLayout):
 
     # Geometry
     orientation = 'vertical'
-    spacing = 20
+    spacing = 10
     size_hint = [0.8, 0.40]
     pos_hint = {'center_x': .5, 'top': 0.10}
 
     # Sections for bubbles and buttons
     bub_section = BoxLayout(orientation = 'horizontal')
     btn_section = BoxLayout(orientation = 'horizontal',
-                            spacing = 420)
+                            spacing = 210)
 
     # Bubbles that will popup upon the corresponding button press
     day_bub = DayBubble()
@@ -381,7 +383,7 @@ class LabelsLayout(GridLayout):
 class RootLayout(BoxLayout):
     """ Main layout that holds all widgets of the window """
 
-    # Geometry
+    # Geometry TODO: fix this class-level shit
     orientation = 'vertical'
 
     # Properties to display status on labels
@@ -390,30 +392,40 @@ class RootLayout(BoxLayout):
     timer_status = StringProperty('')
 
     # Sections of main UI
-    header = Header()
-    buttons = ButtonsLayout(driver_status, timer_status)
-    date = DateLayout()
-    labels = LabelsLayout()
+    header : Header
+    buttons : ButtonsLayout
+    date : DateLayout
+    labels : LabelsLayout
+
+    # Controller that will handle the interactions with Selenium
+    controller : driver.Controller
 
     # Other control state
-    dl_thread : threading.Thread = None
-    curr_layout = 'buttons'
+    dl_thread : threading.Thread | None
+    curr_layout : str
     task_is_scheduled = False
-    target_date = None
+    target_date : datetime.datetime | None
 
     # Instance of control class to manage threading of driver routines
-    controller : driver.Controller = None
+    controller : driver.Controller
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # Instanciate controller here in order to pass `self` instance
+        # Initializations
+        self.header = Header()
+        self.buttons = ButtonsLayout(self.driver_status, self.timer_status)
+        self.date = DateLayout()
+        self.labels = LabelsLayout()
         self.controller = driver.Controller(self)
+        self.dl_thread = None
+        self.curr_layout = 'buttons'
+        self.target_date = None
 
         # Background graphics
         with self.canvas.before:
             self.rekt = Rectangle(size=self.size, pos=self.pos,
-                      source=config.background_dir)
+                      source=config.background_path)
         self.bind(pos=self.update_background, size=self.update_background)
 
         # Bindings for buttons that interact at RootLayout level

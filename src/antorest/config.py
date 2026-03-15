@@ -13,17 +13,13 @@ data_dir = platformdirs.user_data_dir(appname, False)
 driver_dir = os.path.join(data_dir, 'chromedriver-win64')
 driver_path = os.path.join(driver_dir, 'chromedriver.exe')
 logs_dir = os.path.join(data_dir, 'logs')
+img_dir = os.path.join(data_dir, 'img')
 
-logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
-            + r"\static_logo_v2.png"
-animated_logo_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
-                    +r"\antorest_animated_logo_v2.zip"
-ico_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
-            + r"\static_logo_v2.ico"
-insignia_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
-                + r"\insignia_2.png"
-background_dir = r"C:\Users\mikid\Documents\Projects\AntoRest\image" \
-                    + r"\background_v1.png"
+logo_path = os.path.join(img_dir, 'static_logo.png')
+animated_logo_path = os.path.join(img_dir, 'animated_logo.zip')
+ico_path = os.path.join(img_dir, "static_logo.ico")
+insignia_path = os.path.join(img_dir, "insignia.png")
+background_path = os.path.join(img_dir, "background.png")
 
 # Dictionaries for date manipulation
 mese = {1:'Gennaio', 2:'Febbraio', 3:'Marzo', 4:'Aprile', 5:'Maggio',
@@ -59,7 +55,7 @@ def root_logger(debug:bool = False, path:str = '', force:bool = False):
         logging.getLogger().addHandler(handler)
 
 # some libraries output logging, this disables them in batch
-def disable_libs_logs(names:tuple[str] = ()) -> int:
+def disable_libs_logs(names:tuple[str, ...] = ()) -> int:
     assert isinstance(names, tuple)
     n = 0
     existing_loggers = logging.Logger.manager.loggerDict.keys()

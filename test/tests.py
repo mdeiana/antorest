@@ -6,35 +6,6 @@ import threading
 
 from antorest import antorest, config, driver
 
-def driver_download_test_full(test_dir:str = None):
-    import shutil
-    logger = logging.getLogger('driver_dl')
-    
-    if not test_dir:
-        logger.critical('download directory was not specified')
-        return
-
-    # setup directories
-    driver_dir = os.path.join(test_dir, 'chromedriver-win64')
-    if not os.path.exists(test_dir):
-        os.mkdir(test_dir)
-    if os.path.exists(driver_dir):
-        shutil.rmtree(driver_dir)
-        logger.debug(f'removed {os.path.split(driver_dir)[1]}')
-
-    # test automatic download
-    logger.info(f'driver is in: {driver.download_chromedriver(test_dir)}')
-    
-    # test when files exist
-    logger.info(f'driver is in: {driver.download_chromedriver(test_dir)}')
-    
-    # test when version is old
-    with open(os.path.join(test_dir, 'chromedriver-win64', 'version.txt'), \
-            'w') as f:
-        f.write('lmao')
-
-    logger.info(f'driver is in: {driver.download_chromedriver(test_dir)}')
-
 def gui_init_test():
     import kivy
     class test_app():
@@ -127,14 +98,49 @@ else:
     print("Why the heck did you import this module?")
 
 
+
 """
-Section to store old tests that only work in other modules so they're clean
+Section to store old tests from this module that likely don't work now
+
+def driver_download_test_full(test_dir:str = None):
+    import shutil
+    logger = logging.getLogger('driver_dl')
+    
+    if not test_dir:
+        logger.critical('download directory was not specified')
+        return
+
+    # setup directories
+    driver_dir = os.path.join(test_dir, 'chromedriver-win64')
+    if not os.path.exists(test_dir):
+        os.mkdir(test_dir)
+    if os.path.exists(driver_dir):
+        shutil.rmtree(driver_dir)
+        logger.debug(f'removed {os.path.split(driver_dir)[1]}')
+
+    # test automatic download
+    logger.info(f'driver is in: {driver.download_chromedriver(test_dir)}')
+    
+    # test when files exist
+    logger.info(f'driver is in: {driver.download_chromedriver(test_dir)}')
+    
+    # test when version is old
+    with open(os.path.join(test_dir, 'chromedriver-win64', 'version.txt'), \
+            'w') as f:
+        f.write('lmao')
+
+    logger.info(f'driver is in: {driver.download_chromedriver(test_dir)}')
+"""
+
+
+"""
+Section to store old tests that used to be in other modules so they're clean
 
 # antorest.py
 def size_test() -> Widget:
     root = BoxLayout(orientation="vertical") # will need size_hint
     insignia = Label(text="AntoRest", size_hint=[1,0.2])
-    logo = Image(source=config.logo_dir)
+    logo = Image(source=config.logo_path)
 
     root.add_widget(insignia)
     root.add_widget(logo)
@@ -151,6 +157,62 @@ def button_test() -> Widget:
                             driver.download_chromedriver(config.data_dir))
     layout.add_widget(button)
     return layout
+
+    
+# driver.py
+def automatic_download_test():
+    test_dir = os.path.join(os.path.realpath(os.path.curdir), 'driver')
+    if not os.path.exists(test_dir):
+        os.mkdir(test_dir)
+
+    logging.basicConfig(level=logging.DEBUG)
+
+    # test automatic download
+    if os.path.exists(test_dir):
+        for entry in os.listdir(test_dir):
+            entry_path = os.path.join(test_dir, entry)
+            if os.path.isfile(entry_path):
+                os.remove(entry_path)
+            elif os.path.isdir(entry_path):
+                shutil.rmtree(entry_path)
+            logger.debug(f'removed {entry}')
+    logger.info(f'driver is in: {download_chromedriver(test_dir)}')
+    
+    # test files exist
+    logger.info(f'driver is in: {download_chromedriver(test_dir)}')
+    
+    # test different version
+    with open(os.path.join(test_dir, 'chromedriver-win64', 'version.txt'), \
+            'w') as f:
+        f.write('lmao')
+
+    logger.info(f'driver is in: {download_chromedriver(test_dir)}')
+
+
+#---------------------- threaded driver controller tests ----------------------
+def webpage_navigation_test():
+    global Clock
+    if Clock:
+        del Clock
+
+    class MockClock():
+        def schedule_once(self, *args):
+            pass
+    
+    class MockLayout():
+        target_date = datetime.datetime(2025, 4, 11)
+        def property(self, *args):
+            pass
+
+    Clock = MockClock()
+    mock_layout = MockLayout()
+    controller = Controller(mock_layout)
+
+    controller.schedule_task()
+    input()
+
+    # don't hang any threads
+    controller.unschedule_task()
 """
 
 """
@@ -161,7 +223,7 @@ needed in the future for reference
     def build_header(self) -> BoxLayout:
         root = BoxLayout(orientation="vertical")
         insignia = Label(text="AntoRest", size_hint=[1,0.2])
-        logo = Image(source=config.logo_dir, fit_mode="contain")
+        logo = Image(source=config.logo_path, fit_mode="contain")
 
         root.add_widget(insignia)
         root.add_widget(logo)

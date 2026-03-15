@@ -11,6 +11,11 @@ import requests
 import datetime
 import threading
 from bs4 import BeautifulSoup
+from typing import TYPE_CHECKING
+
+# Type Checking import to prevent circular imports
+if TYPE_CHECKING:
+    from . import antorest
 
 # Modules imports (before Kivy imports for env var config)
 if __package__ is not None:
@@ -47,42 +52,50 @@ class Controller():
     """ Controller class for several routines that need to be threaded. """
 
     # References to Kivy objects
-    root_layout = None
-    task_status_prop = None
+    root_layout: 'antorest.RootLayout'
+    task_status_prop: 'property'
 
     # State to manage and terminate threads
-    threads = {}
-    killswitches = {}
+    threads : dict
+    killswitches : dict
 
     # ChromeDriver instance to share across all methods
-    driver: WebDriver = None
-    options: Options = None
-    driver_status = ''
+    driver: WebDriver
+    options: Options
+    driver_status: str
 
     # Network statistics
     server_clock_biases = []
     latencies = []
 
     # Other state
-    username = None
-    password = None
-    target_date : tuple = None
-    action_date : datetime.datetime = None
+    username : str
+    password : str
+    target_date : tuple
+    action_date : datetime.datetime
     
     def __init__(self, root_layout):
         self.root_layout = root_layout
         self.task_status_prop = root_layout.property('timer_status')
+        self.threads = {}
+        self.killswitches = {}
+        self.driver_status = ''
+        self.username = ''
+        self.password = ''
         
     # --------------------------- Thread Management ---------------------------
     def schedule_task(self):
         """ Frontend for startup of initial timer thread """
         
+        # assertion to help with Pylance type narrowing
+        assert self.root_layout.target_date is not None
+
         # calculate unrefined date for when we must act to book the spot
         delta = datetime.timedelta(3, 0, 0, 0)
         self.action_date = self.root_layout.target_date - delta
 
         # format strings we'll use to select target date
-        target_date: datetime.datetime = self.root_layout.target_date
+        target_date = self.root_layout.target_date
         day_name = config.giorno[target_date.weekday()].lower()[:3] + ' '
         month_name = ' ' + config.mese[target_date.month].lower()[:3]
         day_number = target_date.day
@@ -371,7 +384,7 @@ clk(16);"""
 
 
 # ================================= Functions =================================
-def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
+def download_chromedriver(dir_path: str, prop, dispatcher) -> str | None:
     """
     Downloads the latest stable version of ChromeDriver automatically.
 
@@ -410,7 +423,8 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
 
     # lambda function we'll use to alter Kivy properties
     status_str = ''
-    update_status = lambda dt: prop.set(dispatcher, status_str)
+    def helper(s): dispatcher.driver_status = s
+    update_status = lambda dt: helper(status_str)
 
     # update status immediately for feedback
     status_str = "[color=FFD700]Controllo...[/color]"
@@ -433,7 +447,7 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
         return None
     
     soup = BeautifulSoup(response.text, 'html.parser')
-    version = soup.find('code').text
+    version = soup.find('code').text                  #type: ignore[assignment]
     logger.debug('found latest version %s', version)
 
     # if version is latest, no-op (but update status string)
@@ -469,12 +483,14 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     with open(archive_path, 'wb') as f:
         segments = 32
         downloaded_bytes = 0
-        dl_size = int(response.headers.get('Content-Length'))
-
+        dl_size = response.headers.get('Content-Length', None)
+        
         if dl_size is None:
             dl_size = 1
             status_str = "[color=FF8C00]Download in corso...[/color]"
             logger.debug('download size was not provided')
+        else:
+            dl_size = int(dl_size)
 
         for chunk in response.iter_content(chunk_size=8192):
             if not chunk:
@@ -509,63 +525,6 @@ def download_chromedriver(dir_path: str, prop, dispatcher) -> str:
     return driver_path
 
 
-# =================================== Tests ===================================
-
-def automatic_download_test():
-    test_dir = os.path.join(os.path.realpath(os.path.curdir), 'driver')
-    if not os.path.exists(test_dir):
-        os.mkdir(test_dir)
-
-    logging.basicConfig(level=logging.DEBUG)
-
-    # test automatic download
-    if os.path.exists(test_dir):
-        for entry in os.listdir(test_dir):
-            entry_path = os.path.join(test_dir, entry)
-            if os.path.isfile(entry_path):
-                os.remove(entry_path)
-            elif os.path.isdir(entry_path):
-                shutil.rmtree(entry_path)
-            logger.debug(f'removed {entry}')
-    logger.info(f'driver is in: {download_chromedriver(test_dir)}')
-    
-    # test files exist
-    logger.info(f'driver is in: {download_chromedriver(test_dir)}')
-    
-    # test different version
-    with open(os.path.join(test_dir, 'chromedriver-win64', 'version.txt'), \
-            'w') as f:
-        f.write('lmao')
-
-    logger.info(f'driver is in: {download_chromedriver(test_dir)}')
-
-
-#---------------------- threaded driver controller tests ----------------------
-def webpage_navigation_test():
-    global Clock
-    if Clock:
-        del Clock
-
-    class MockClock():
-        def schedule_once(self, *args):
-            pass
-    
-    class MockLayout():
-        target_date = datetime.datetime(2025, 4, 11)
-        def property(self, *args):
-            pass
-
-    Clock = MockClock()
-    mock_layout = MockLayout()
-    controller = Controller(mock_layout)
-
-    controller.schedule_task()
-    input()
-
-    # don't hang any threads
-    controller.unschedule_task()
-
-
 if __name__ == '__main__':
     # Configure logging for tests
     config.root_logger(True, '', False)
@@ -576,4 +535,4 @@ if __name__ == '__main__':
     dump_dir = os.path.join(os.path.dirname(dump_dir), 'test')
 
     #automatic_download_test()
-    webpage_navigation_test()
+    #webpage_navigation_test()          # these are now in tests.py
