@@ -44,8 +44,8 @@ driver_dl_page = 'https://googlechromelabs.github.io/chrome-for-testing/'\
                  'known-good-versions-with-downloads.json'
 login_page = 'https://vpn.ctmcagliari.it:9443/remote/login?lang=en'
 
-credentials_path = os.path.join(config.data_dir, 'credentials.txt')
-
+#credentials_path = os.path.join(config.data_dir, 'credentials.txt')
+creds_path = config.creds_path
 
 # ================================== Classes ==================================
 class Controller():
@@ -61,7 +61,6 @@ class Controller():
 
     # ChromeDriver instance to share across all methods
     driver: WebDriver
-    options: Options
     driver_status: str
 
     # Network statistics
@@ -79,12 +78,13 @@ class Controller():
         self.task_status_prop = root_layout.property('timer_status')
         self.threads = {}
         self.killswitches = {}
+        self.driver = None                                      #type: ignore
         self.driver_status = ''
         self.username = ''
         self.password = ''
         
     # --------------------------- Thread Management ---------------------------
-    def schedule_task(self):
+    def schedule_task(self, callback):
         """ Frontend for startup of initial timer thread """
         
         # assertion to help with Pylance type narrowing
@@ -102,8 +102,13 @@ class Controller():
 
         self.target_date = (day_name, month_name, day_number)
 
-        self.init_driver()
-        self.start_thread('timer')
+        # handle credential errors
+        try:
+            self.init_driver()
+            self.start_thread('timer')
+        except FileNotFoundError:
+            logger.error('credentials file does not exist')
+            callback()
 
     def unschedule_task(self):
         """ Abort scheduled task by signaling all threads to exit """
@@ -257,13 +262,9 @@ class Controller():
     def init_driver(self):
         """ Configure the webdriver instance, get credentials """
         
-        try:
-            with open(credentials_path, 'r') as f:
-                self.username = f.readline()
-                self.password = f.readline()
-        except FileNotFoundError:
-            logger.critical('you forgot to prompt for credentials, you doofus')
-            sys.exit(1)
+        with open(creds_path, 'r') as f:
+            self.username = f.readline()
+            self.password = f.readline()
         
         self.chrome_options = Options()
         self.chrome_options.add_argument(

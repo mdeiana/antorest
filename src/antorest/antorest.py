@@ -329,7 +329,6 @@ class DateLayout(BoxLayout):
             self.dispatch('on_submit_date')
             return
 
-
         # Date *must* be at least four days from now
         threshold = datetime.datetime(now.year, now.month, now.day, 0)
         dt = datetime.datetime(year, mon_number, day, 0) - threshold
@@ -465,6 +464,23 @@ class RootLayout(BoxLayout):
             self.curr_layout = 'buttons'
             self.remove_widget(self.date)
             self.add_widget(self.buttons, 1)
+        else:
+            logger.error('error in RootLayout.toggle_date_layout()')
+
+    # Toggle between main buttons and credentials menu
+    def toggle_creds_menu(self, *args):
+        if self.curr_layout == 'creds':
+            self.curr_layout = 'buttons'
+            logger.info('switching back to buttons layout')
+        elif self.curr_layout == 'buttons':
+            self.curr_layout = 'creds'
+            logger.info('switching to creds menu')
+            # reset state since we didn't schedule anything
+            self.task_is_scheduled = False
+            self.buttons.children[0].text = 'Prenota!'
+            self.controller.unschedule_task()
+        else:
+            logger.error('unexpected state in RootLayout.toggle_creds_menu()')
 
     # Schedule booking task, but if one's already scheduled, unschedule it
     def toggle_task_scheduled(self, *args):
@@ -476,13 +492,15 @@ class RootLayout(BoxLayout):
         
         if self.task_is_scheduled:
             self.task_is_scheduled = False
+            self.buttons.children[0].text = 'Prenota!'
             self.controller.unschedule_task()
             self.reset_timer_l()
-            self.buttons.children[0].text = 'Prenota!'
         else:
             self.task_is_scheduled = True
-            self.controller.schedule_task()
             self.buttons.children[0].text = 'Annulla prenotazione'
+            # craft a lambda function to allow credentials prompting
+            callback = lambda: self.toggle_creds_menu()
+            self.controller.schedule_task(callback)
 
     def set_target_date(self, *args):
         # Change label text
@@ -532,5 +550,4 @@ def run():
 
 
 if __name__ == "__main__":
-    
     pass
