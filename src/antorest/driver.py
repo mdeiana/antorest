@@ -107,7 +107,7 @@ class Controller():
             self.init_driver()
             self.start_thread('timer')
         except FileNotFoundError:
-            logger.error('credentials file does not exist')
+            logger.info('credentials file does not exist')
             callback()
 
     def unschedule_task(self):
@@ -173,7 +173,7 @@ class Controller():
             logger.error(f'\t{self.driver_status}')
             sys.exit(1)
 
-        # start sampling network delay to refine action date
+        # TODO: start sampling network delay to refine action date
         #self.start_thread('telemetry')
         
         while True:
@@ -247,8 +247,9 @@ class Controller():
             
             # TODO adapt time thresholds based on telemetry data
             now = datetime.datetime.now()
-            time_delta: datetime.timedelta = self.action_date - now
-            seconds_to_target = time_delta.total_seconds()
+            #time_delta: datetime.timedelta = self.action_date - now
+            #seconds_to_target = time_delta.total_seconds()
+            seconds_to_target = (self.action_date - now).total_seconds()
 
             if seconds_to_target <= 0.3:
                 self.book_day(now.hour, now.minute, now.second,
@@ -363,7 +364,7 @@ else {
 	window.reqCounter++;
 }
 
-callback(window.reqCounter)
+callback(window.reqCounter);
 clk(16);"""
 
         counter = self.driver.execute_async_script(script)

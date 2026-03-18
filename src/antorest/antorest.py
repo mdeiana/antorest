@@ -19,6 +19,7 @@ from .config import ico_path
 Config.set('kivy', 'window_icon', ico_path)
 Config.set('graphics', 'width', '1280')
 Config.set('graphics', 'height', '720')
+Config.set('input', 'mouse', 'mouse,multitouch_on_demand')
 
 # Kivy modules
 from kivy.app import App
@@ -28,6 +29,7 @@ from kivy.uix.image import Image
 from kivy.uix.button import Button
 from kivy.core.window import Window
 from kivy.graphics import Rectangle
+from kivy.uix.textinput import TextInput
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.bubble import Bubble, BubbleContent, BubbleButton
@@ -358,6 +360,105 @@ class DateLayout(BoxLayout):
         self.btn_section.children[1].text = "Seleziona il mese"
 
 
+class CredsLayout(BoxLayout):
+    """ Menu that allows changing credentials """
+
+    # Form layout
+    form : BoxLayout
+    uname : TextInput
+    passw : TextInput
+    confirm_btn : Button
+
+    # State
+    old_uname : str
+    old_passw : str
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # ====== Geometry ======
+        self.orientation = 'horizontal'
+        self.spacing = 100
+        self.size_hint = [0.8, 0.40]
+        self.pos_hint = {'center_x': .5, 'top': .5}
+        #self.padding; self.spacing
+
+        # ====== Initialization of UI elements ======
+        self.form = BoxLayout(orientation='vertical', spacing=60)
+        self.uname = TextInput(multiline=False, hint_text='Nome utente',
+                               background_color=(0,0,0,1),
+                               foreground_color=(1,1,1,1),
+                               size_hint = [1, None], height=40,
+                               write_tab = False)
+        self.passw = TextInput(multiline=False, hint_text='Password',
+                               background_color=(0,0,0,1),
+                               foreground_color=(1,1,1,1),
+                               size_hint = [1, None], height=40,
+                               write_tab = False)
+        self.confirm_btn = Button(text='Conferma', size_hint = [.35, .35],
+                                  pos_hint={'y':.06})
+
+        # ====== Layout ======
+        self.form.add_widget(self.uname)
+        self.form.add_widget(self.passw)
+        self.add_widget(self.form)
+        self.add_widget(self.confirm_btn)
+
+        # ====== Events ======
+        self.register_event_type('on_submit')
+        self.confirm_btn.bind(on_release=self.submit)
+        self.uname.bind(on_text_validate=self.move_on)
+        self.passw.bind(on_text_validate=self.move_on)
+
+        # ====== Logic ======
+        # Add old credentials to input field hint text if they existed
+        if self.read_creds():
+            self.uname.hint_text += f' (corrente: {self.old_uname})'
+            self.passw.hint_text += f' (corrente: {self.old_passw})'
+
+    def read_creds(self):
+        """ Read old credentials; return bool based on whether they existed"""
+        path = config.creds_path
+        if not os.path.exists(path):
+            return False
+        else:
+            with open(path, 'r') as f:
+                #self.uname.text = f.readline()
+                #self.passw.text = f.readline()
+                self.old_uname = f.readline().strip()
+                self.old_passw = f.readline().strip()
+            return True
+
+    def store_creds(self):
+        with open(config.creds_path, 'w') as f:
+            f.write(self.uname.text + '\n')
+            f.write(self.passw.text)
+
+    def are_creds_filled(self) -> bool:
+        if self.uname.text and self.passw.text:
+            return True
+        return False
+
+    def submit(self, *args):
+        """ Method that executes logic when forms are submitted """
+        if not self.are_creds_filled():
+            logger.info('attempt to submit empty input fields')
+            return
+        self.store_creds()
+        logger.info('new credentials accepted and written to file')
+        self.dispatch('on_submit')
+
+    def on_submit(self):
+        """ Event that signals RootLayout to switch back UI """
+        pass
+
+    def move_on(self, *args):
+        if not self.passw.focus:
+            self.passw.focus = True
+        else:
+            self.submit()
+
+
 class LabelsLayout(GridLayout):
     """ Menu that shows status of various App functions """
 
@@ -416,6 +517,7 @@ class RootLayout(BoxLayout):
         self.buttons = ButtonsLayout(self.driver_status, self.timer_status)
         self.date = DateLayout()
         self.labels = LabelsLayout()
+        self.creds = CredsLayout()
         self.controller = driver.Controller(self)
         self.dl_thread = None
         self.curr_layout = 'buttons'
@@ -432,6 +534,7 @@ class RootLayout(BoxLayout):
         self.buttons.bind(on_schedule_booking=self.toggle_task_scheduled)
         self.date.bind(on_toggle_menu=self.toggle_date_layout)
         self.date.bind(on_submit_date=self.set_target_date)
+        self.creds.bind(on_submit=self.toggle_creds_menu)
 
         # Add UI sections
         self.add_widget(self.header)
@@ -470,11 +573,16 @@ class RootLayout(BoxLayout):
     # Toggle between main buttons and credentials menu
     def toggle_creds_menu(self, *args):
         if self.curr_layout == 'creds':
-            self.curr_layout = 'buttons'
             logger.info('switching back to buttons layout')
+            self.curr_layout = 'buttons'
+            self.remove_widget(self.creds)
+            self.add_widget(self.buttons, 1)
         elif self.curr_layout == 'buttons':
-            self.curr_layout = 'creds'
             logger.info('switching to creds menu')
+            self.curr_layout = 'creds'
+            self.remove_widget(self.buttons)
+            self.add_widget(self.creds, 1)
+
             # reset state since we didn't schedule anything
             self.task_is_scheduled = False
             self.buttons.children[0].text = 'Prenota!'
