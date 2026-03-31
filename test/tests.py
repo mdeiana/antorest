@@ -41,13 +41,24 @@ def temp():
     driver.execute_script(script)
     logging.debug('ran clk(16)')
 
-class MockController(antorest.driver.Controller):
-    def __init__(self):
+class MockRootLayout():
+    def __init__(self, *args):
+        delta = datetime.timedelta(3, 150, 0, 0)
+        self.target_date = datetime.datetime.now() + delta
         pass
+
+    def property(self, arg: str):
+        pass
+
+class MockController(antorest.driver.Controller):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.creds_validated = True
+        self.target_date = ('sab', 'mar', 28)
 
 def manual_driver_script_exec_test():
     # temp fix lmao
-    action_date = datetime.datetime(2026, 1, 14, 00, 00)
+    action_date = datetime.datetime(2026, 3, 25, 00, 00)
     while True:
         now = datetime.datetime.now()
         time_delta: datetime.timedelta = action_date - now
@@ -63,12 +74,13 @@ def manual_driver_script_exec_test():
     config.root_logger(debug=True, path='')
     config.disable_libs_logs(libs)
 
-    controller = MockController()
-    controller.target_date = ('sab', 'gen', 17)
-    #controller.action_date = datetime.datetime(2025, 12, 31, 00, 00)
+    root_layout = MockRootLayout()
+    controller = MockController(root_layout)
     controller.action_date = action_date
+    #controller.target_date = ('ven', 'mar', 27)
+    #controller.action_date = datetime.datetime(2025, 12, 31, 00, 00)
 
-    controller.init_driver()
+    #controller.init_driver()
     controller.start_driver()
     controller.get_to_target_page()
     logging.debug('got to target page')
@@ -76,7 +88,8 @@ def manual_driver_script_exec_test():
     controller.start_thread('countdown')
     logging.debug('started countdown thread')
 
-    input()
+    input('Press Enter to exit\n')
+    controller.unschedule_task()
 
 
 if __name__ == '__main__':

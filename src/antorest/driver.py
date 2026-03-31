@@ -12,6 +12,7 @@ import datetime
 import threading
 from bs4 import BeautifulSoup
 from typing import TYPE_CHECKING
+from urllib3.exceptions import MaxRetryError
 
 # Type Checking import to prevent circular imports
 if TYPE_CHECKING:
@@ -36,7 +37,10 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.chrome.webdriver import WebDriver
 from selenium.webdriver.support import expected_conditions as EC
 
+# Logger config
 logger = logging.getLogger(__name__)
+config.disable_libs_logs_recursive(('selenium.webdriver', 'http',
+                                    'requests', 'urllib3'))
 
 # ============================== Constant Values ==============================
 driver_version_page = 'https://googlechromelabs.github.io/chrome-for-testing/'
@@ -44,7 +48,6 @@ driver_dl_page = 'https://googlechromelabs.github.io/chrome-for-testing/'\
                  'known-good-versions-with-downloads.json'
 login_page = 'https://vpn.ctmcagliari.it:9443/remote/login?lang=en'
 
-#credentials_path = os.path.join(config.data_dir, 'credentials.txt')
 creds_path = config.creds_path
 
 # ================================== Classes ==================================
@@ -70,6 +73,7 @@ class Controller():
     # Other state
     username : str
     password : str
+    creds_validated : bool
     target_date : tuple
     action_date : datetime.datetime
     
@@ -82,10 +86,21 @@ class Controller():
         self.driver_status = ''
         self.username = ''
         self.password = ''
+        self.creds_validated = False
+
+        # driver initialization should only be done once
+        self.init_driver()
         
     # --------------------------- Thread Management ---------------------------
-    def schedule_task(self, callback):
-        """ Frontend for startup of initial timer thread """
+    def schedule_task(self):
+        """
+        Public endpoint for credentials validation and startup of initial
+        timer thread.
+        
+        Args:
+          callback: function that is called either when credentials file cannot
+            be found or when the login page denies login
+        """
         
         # assertion to help with Pylance type narrowing
         assert self.root_layout.target_date is not None
@@ -99,30 +114,35 @@ class Controller():
         day_name = config.giorno[target_date.weekday()].lower()[:3] + ' '
         month_name = ' ' + config.mese[target_date.month].lower()[:3]
         day_number = target_date.day
-
         self.target_date = (day_name, month_name, day_number)
+        logger.debug(f'self.target_date is {self.target_date}')
 
-        # handle credential errors
-        try:
-            self.init_driver()
+        # verify credentials if needed; otherwise start clock
+        if self.creds_validated:
             self.start_thread('timer')
-        except FileNotFoundError:
-            logger.info('credentials file does not exist')
-            callback()
+        else:
+            self.update_label('[color=FFFF00]'
+                                'Controllo credenziali...[/color]')
+            self.start_thread('creds_check')
+
 
     def unschedule_task(self):
         """ Abort scheduled task by signaling all threads to exit """
 
         killed_threads = 0
         for name in self.threads.keys():
-            self.killswitches[name] = True
-            killed_threads += 1
+            if self.killswitches[name] == False:
+                self.killswitches[name] = True
+                killed_threads += 1
 
         logger.debug(f'terminated {killed_threads} threads')
 
         if self.driver is not None:
-            last_page = self.driver.current_url
-            self.driver.quit()
+            try: #temp fix
+                last_page = self.driver.current_url
+            except MaxRetryError:
+                last_page = 'err: failed to get last page'
+            self.stop_driver()
             logger.debug('terminated driver which had status:')
             logger.debug(f'\t{self.driver_status}')
             logger.debug('and was at page:')
@@ -144,7 +164,7 @@ class Controller():
             return
 
         self.killswitches[name] = False
-        self.threads[name] = threading.Thread(target=target_fn)
+        self.threads[name] = threading.Thread(target=target_fn, daemon=True)
         self.threads[name].start()
 
     def stop_thread(self, name):
@@ -158,26 +178,69 @@ class Controller():
 
 
     #--------------------------- Threaded functions ---------------------------
-    def timer_th(self):
-        """ Main timekeeping func that will spawn other threads in due time """
-        logger.debug('timer_th started')
+    def creds_check_th(self):
+        """ Validate credentials without hanging main Kivy app """
+        logger.debug('creds_check_th started')
 
-        # keep track of whether we're already running a job
-        driver_running = False
-        
         self.start_driver()
         try:
             self.get_to_target_page()
+        except FileNotFoundError:
+            logger.info('credentials file does not exist')
+            Clock.schedule_once(self.root_layout.toggle_creds_menu)
+        except ErrWrongCredentials:
+            logger.warning('login unsuccessful')
+            Clock.schedule_once(self.root_layout.toggle_creds_menu)
+        except TimeoutException:
+            logger.error('WebDriverWait timed out. last status: ')
+            logger.error(f'\t{self.driver_status}')
         except:
             logger.error('something went wrong when driving. last status: ')
             logger.error(f'\t{self.driver_status}')
-            sys.exit(1)
+        finally:
+            self.stop_driver()
+
+        # register thread termination with killswitch system
+        self.stop_thread('creds_check')
+        while True:      # left in for now but logically should be superfluous
+            if self.killswitches['creds_check']:
+                logger.debug('creds_check_th terminating')
+                return
+
+    def get_to_target_page_th(self):
+        """ Wrapper to thread control of driver: get to second last page """
+        logger.debug('get_to_target_page_th started')
+
+        try:
+            self.get_to_target_page()
+        except (FileNotFoundError, ErrWrongCredentials) as e:
+            err_str = 'creds error even though they were verified'
+            logger.error(err_str)
+            raise Exception(err_str)
+        except TimeoutException:
+            logger.error('WebDriverWait timed out. last status: ')
+            logger.error(f'\t{self.driver_status}')
+        except:
+            logger.error('something went wrong when driving. last status: ')
+            logger.error(f'\t{self.driver_status}')
+
+        # register thread termination with killswitch system
+        self.stop_thread('get_to_target_page')
+        while True:
+            if self.killswitches['get_to_target_page_th']:
+                logger.debug('get_to_target_page_th terminating')
+                return
+    
+    def timer_th(self):
+        """ Main timekeeping func that will spawn other threads in due time """
+        logger.debug('timer_th started')
+        stage = 0
 
         # TODO: start sampling network delay to refine action date
         #self.start_thread('telemetry')
         
         while True:
-            # check if main thread wants to kill this subthread
+            # check if thread should die
             if self.killswitches['timer']:
                 logger.debug('timer_th terminating')
                 return
@@ -193,14 +256,18 @@ class Controller():
             timer_str = raw_str.split('.')[0]
             self.update_label(timer_str)
 
-            # when we're close, get a more frequnetly updated timer
-            if not driver_running and seconds_to_action < 2*60:
-                driver_running = True
-                #self.stop_thread('telemetry')
+            # when we're close, prepare by getting to target page
+            if seconds_to_action < 2*60 and stage < 1:
+                stage = 1
+                self.start_driver()
+                self.start_thread('get_to_target_page')
+
+            # when we're closer, get a more resolute timer
+            if seconds_to_action <= 30 and stage > 0:
                 self.start_thread('countdown')
 
             # when we're there, have one last update and prepare to exit
-            if seconds_to_action <= 0:
+            if seconds_to_action < 1:
                 timer_str = "[b][color=00FF00]00:00:00[/color][/b]"
                 self.update_label(timer_str)
 
@@ -231,9 +298,6 @@ class Controller():
             # TODO refresh page (or use other strat) to prevent auto-logout
 
     def countdown_th(self):
-        # TODO find a better way than just sleep to ensure page is loaded
-        time.sleep(5)
-
         # use javascript to select correct button
         script = """ff(document.querySelector('li[i="CGUR"]'))"""
         #script = """ff(document.querySelector('li[i="CGD"]'))"""
@@ -247,8 +311,6 @@ class Controller():
             
             # TODO adapt time thresholds based on telemetry data
             now = datetime.datetime.now()
-            #time_delta: datetime.timedelta = self.action_date - now
-            #seconds_to_target = time_delta.total_seconds()
             seconds_to_target = (self.action_date - now).total_seconds()
 
             if seconds_to_target <= 0.3:
@@ -261,11 +323,9 @@ class Controller():
 
     # ------------------------ ChromeDriver operations ------------------------
     def init_driver(self):
-        """ Configure the webdriver instance, get credentials """
+        """ Configure the webdriver instance, check and get credentials """
         
-        with open(creds_path, 'r') as f:
-            self.username = f.readline()
-            self.password = f.readline()
+        
         
         self.chrome_options = Options()
         self.chrome_options.add_argument(
@@ -274,6 +334,11 @@ class Controller():
         logger.debug('driver initialized')
 
     def start_driver(self):
+        """Instance WebDriver, read credentials from file"""
+        with open(creds_path, 'r') as f:
+            self.username = f.readline()
+            self.password = f.readline()
+        
         if self.driver is not None:
             logger.error('attempt to start chromedriver but instance exists')
             return
@@ -285,14 +350,39 @@ class Controller():
         self.driver = WebDriver(self.chrome_options)
         logger.debug('driver started')
 
+    def stop_driver(self):
+        if self.driver is not None:
+            self.driver.quit()
+            self.driver = None                                  #type: ignore
+            logger.debug('driver successfully stopped')
+        else:
+            logger.warning('attempt to stop driver but instance is None')
+
     def get_to_target_page(self):
-        """ Use ChromeDriver to get to the second last page """
+        """Use ChromeDriver to get to the second last page.
+        
+        Args:
+          creds_check: if True, stop after login to confirm credentials are
+            correct; if False, proceed to book the day.
+        """
+        # TODO: make all xpaths and such centralized in antorest.config
+        err_div_xpath = "//div[@title='sslvpn_login_permission_denied']"
+        throttle_h2_xpath = "//h2[@id='sslvpn_logindisable_errmsg']"
+        button_xpath = "//a[contains(text(), 'Log in Anyway')]"
+        totem_xpath = "//div[@class='card-header']"
+        
         driver = self.driver
         driver.get(login_page)
 
-        # login
-        form_lmnt = WebDriverWait(driver, 20).until(
-            EC.presence_of_element_located((By.CLASS_NAME, 'wide-inputs')))
+        # attempt login; try again if timeoutexception (assuming throttled)
+        retry = lambda dt: self.start_thread('creds_check')
+        try:
+            form_lmnt = WebDriverWait(driver, 20).until(
+                EC.presence_of_element_located((By.CLASS_NAME, 'wide-inputs')))
+        except TimeoutException:
+            Clock.schedule_once(retry, 3)
+            return
+
         button_lmnt = driver.find_element(By.ID, 'login_button')
         
         input_fields = form_lmnt.find_elements(By.TAG_NAME, 'input')
@@ -301,17 +391,40 @@ class Controller():
         button_lmnt.click()
         self.driver_status = 'submitted login'
 
-        # confirm login if prompted
-        button_xpath = '//a[contains(text(), "Log in Anyway")]'
-        try:
-            button_lmnt = WebDriverWait(driver, 5).until(
-                EC.presence_of_element_located((By.XPATH, button_xpath)))
-            button_lmnt.click()
-            self.driver_status = 'confirmed login'
-        except TimeoutException:
+        # detect outcome of login
+        login_confimation_required = False
+        outcome_lmnt = WebDriverWait(driver, 5).until(
+            login_outcome_is_known([err_div_xpath, throttle_h2_xpath,
+                                    button_xpath, totem_xpath]))
+        if 'permission_denied' in outcome_lmnt.get_attribute('title'):
+            raise ErrWrongCredentials()
+        elif 'logindisable' in outcome_lmnt.get_attribute('id'):
+            Clock.schedule_once(retry, 60)
+            return
+        elif 'Anyway' in outcome_lmnt.text:
+            login_confimation_required = True
+        elif 'TOTEM' in outcome_lmnt.text:
             self.driver_status = 'login confirmation not requested'
+        else:
+            logger.critical('unexpected outcome from login attempt')
+            return
+        
+        # if no error, only proceed if we weren't just checking creds
+        # TODO: make behavior explicit by passed parameter
+        if not self.creds_validated:
+            self.creds_validated = True
+            logger.info('credentials check successful')
+            self.update_label('[b][color=00FF00]Credenziali corrette'
+                                '[/color][/b]')
+            time.sleep(3)
+            self.start_thread('timer')
+            return
 
-        # enter 'totem'
+        # enter totem
+        if login_confimation_required:
+            outcome_lmnt.click()
+            self.driver_status = 'confirmed login'
+
         button_lmnt = WebDriverWait(driver, 20).until(
             EC.presence_of_all_elements_located((By.CLASS_NAME, 'card-header'))
             )[0]
@@ -335,11 +448,15 @@ class Controller():
         self.driver_status = 'entered prossimi 210 giorni'
 
         # select correct day
+        #xpath = f'//div[@class="HDT"][contains(., "{day}")]'\ # sundays
         day, mon, num = self.target_date
+        div_class = 'WDT'
+        if day == 'dom':
+            div_class = 'HDT'
         logger.debug('self.target_date:')
         logger.debug(f'\t{self.target_date}')
-        #xpath = f'//div[@class="HDT"][contains(., "{day}")]'\ # sundays
-        xpath = f'//div[@class="WDT"][contains(., "{day}")]'\
+        logger.debug(f'\tusing div_class {div_class}')
+        xpath = f'//div[@class="{div_class}"][contains(., "{day}")]'\
               +f'[contains(., "{mon}")][.//span[contains(text(), "{num}")]]'
         day_lmnt = WebDriverWait(driver, 20).until(
             EC.presence_of_element_located((By.XPATH, xpath)))
@@ -352,6 +469,7 @@ class Controller():
             EC.presence_of_element_located((By.XPATH, xpath)))
         button_lmnt.click()
         self.driver_status = 'clicked on pointless button'
+        logger.info('got to target page')
 
     def book_day(self, hour, minute, second, microsecond):        
         # run confirmation function
@@ -382,7 +500,28 @@ clk(16);"""
 
     # Synchornize system clock against NTP server
     def synchronize_system_clock(self):
+        # TODO
         pass
+
+
+class login_outcome_is_known(object):
+    """Custom ExpectedCondition to handle different outcomes when logging in"""
+    def __init__(self, xpaths: list[str]):
+        self.xpaths = xpaths
+
+    def __call__(self, driver):
+        for xpath in self.xpaths:
+            try:
+                element = driver.find_element(By.XPATH, xpath)
+                if element:
+                    return element
+            except:
+                pass
+        return False
+
+
+class ErrWrongCredentials(Exception):
+    """Raised by Controller.get_to_target_page() when login is unsuccessful"""
 
 
 # ================================= Functions =================================

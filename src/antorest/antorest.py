@@ -411,22 +411,21 @@ class CredsLayout(BoxLayout):
         self.passw.bind(on_text_validate=self.move_on)
 
         # ====== Logic ======
-        # Add old credentials to input field hint text if they existed
-        if self.read_creds():
-            self.uname.hint_text += f' (corrente: {self.old_uname})'
-            self.passw.hint_text += f' (corrente: {self.old_passw})'
+        self.read_old_creds()
 
-    def read_creds(self):
-        """ Read old credentials; return bool based on whether they existed"""
+    def read_old_creds(self):
+        """Read old credentials and add them to input fields hint text"""
         path = config.creds_path
         if not os.path.exists(path):
             return False
         else:
             with open(path, 'r') as f:
-                #self.uname.text = f.readline()
-                #self.passw.text = f.readline()
                 self.old_uname = f.readline().strip()
                 self.old_passw = f.readline().strip()
+            self.uname.hint_text = ('Nome utente' +
+                                    f' (corrente: {self.old_uname})')
+            self.passw.hint_text = ('Nome utente' +
+                                    f' (corrente: {self.old_passw})')
             return True
 
     def store_creds(self):
@@ -582,11 +581,13 @@ class RootLayout(BoxLayout):
             self.curr_layout = 'creds'
             self.remove_widget(self.buttons)
             self.add_widget(self.creds, 1)
+            self.creds.read_old_creds()
 
             # reset state since we didn't schedule anything
             self.task_is_scheduled = False
             self.buttons.children[0].text = 'Prenota!'
-            self.controller.unschedule_task()
+            self.timer_status = 'Nessuna operazione programmata'
+            #self.controller.unschedule_task()
         else:
             logger.error('unexpected state in RootLayout.toggle_creds_menu()')
 
@@ -606,9 +607,7 @@ class RootLayout(BoxLayout):
         else:
             self.task_is_scheduled = True
             self.buttons.children[0].text = 'Annulla prenotazione'
-            # craft a lambda function to allow credentials prompting
-            callback = lambda: self.toggle_creds_menu()
-            self.controller.schedule_task(callback)
+            self.controller.schedule_task()
 
     def set_target_date(self, *args):
         # Change label text
