@@ -115,7 +115,6 @@ class Controller():
         month_name = ' ' + config.mese[target_date.month].lower()[:3]
         day_number = target_date.day
         self.target_date = (day_name, month_name, day_number)
-        logger.debug(f'self.target_date is {self.target_date}')
 
         # verify credentials if needed; otherwise start clock
         if self.creds_validated:
@@ -227,7 +226,7 @@ class Controller():
         # register thread termination with killswitch system
         self.stop_thread('get_to_target_page')
         while True:
-            if self.killswitches['get_to_target_page_th']:
+            if self.killswitches['get_to_target_page']:
                 logger.debug('get_to_target_page_th terminating')
                 return
     
@@ -239,6 +238,8 @@ class Controller():
         # TODO: start sampling network delay to refine action date
         #self.start_thread('telemetry')
         
+        logger.debug(f'self.action_date:\n\t{self.action_date}')
+
         while True:
             # check if thread should die
             if self.killswitches['timer']:
@@ -263,16 +264,14 @@ class Controller():
                 self.start_thread('get_to_target_page')
 
             # when we're closer, get a more resolute timer
-            if seconds_to_action <= 30 and stage > 0:
+            if seconds_to_action <= 30 and stage == 1:
+                stage = 2
                 self.start_thread('countdown')
 
             # when we're there, have one last update and prepare to exit
             if seconds_to_action < 1:
                 timer_str = "[b][color=00FF00]00:00:00[/color][/b]"
                 self.update_label(timer_str)
-
-                if self.threads.get('countdown', False):
-                    self.stop_thread('countdown')
                 self.stop_thread('timer')
 
             # don't hog the CPU
@@ -298,7 +297,7 @@ class Controller():
             # TODO refresh page (or use other strat) to prevent auto-logout
 
     def countdown_th(self):
-        # use javascript to select correct button
+        logger.debug('countdown_th started')
         script = """ff(document.querySelector('li[i="CGUR"]'))"""
         #script = """ff(document.querySelector('li[i="CGD"]'))"""
         self.driver.execute_script(script)
@@ -306,7 +305,7 @@ class Controller():
         while True:
             # check if thread should die
             if self.killswitches['countdown']:
-                logger.debug('countdown thread terminating')
+                logger.debug('countdown_th terminating')
                 return
             
             # TODO adapt time thresholds based on telemetry data
@@ -486,8 +485,9 @@ callback(window.reqCounter);
 clk(16);"""
 
         counter = self.driver.execute_async_script(script)
-        logger.info(f'request {counter} at '\
-                    f'{hour}:{minute}:{second}.{microsecond}')
+        #logger.info(f'request {counter} at '\
+        #           f'{hour}:{minute}:{second}.{microsecond}')
+        logger.info(f'performed {counter} requests')
 
 
     # ----------------------------- Utils and GUI -----------------------------
