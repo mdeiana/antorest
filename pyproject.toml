@@ -8,13 +8,13 @@ package-dir = {"antorest" = "src/antorest"}
 
 [project]
 name = "AntoRest"
-version = "0.1.0"
+version = "0.9.0"
 authors = [
   { name="Michele Deiana", email="michele.deiana.dev@gmail.com" },
 ]
 description = "Automatically book a free day for Anto <3"
 readme = "README.md"
-requires-python = "==3.13.*"
+requires-python = "==3.13.12"
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: For now :: None",

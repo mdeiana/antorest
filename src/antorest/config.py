@@ -6,6 +6,7 @@ Additionally, handles configuration of the Python builtin `logging` system.
 import os
 import logging
 import platformdirs
+from datetime import date
 
 # Constant Values
 appname = "AntoRest"
@@ -24,6 +25,7 @@ animated_logo_path = os.path.join(img_dir, 'animated_logo.zip')
 ico_path = os.path.join(img_dir, "static_logo.ico")
 insignia_path = os.path.join(img_dir, "insignia.png")
 background_path = os.path.join(img_dir, "background.png")
+logs_path = ''
 
 # Dictionaries for date manipulation
 mese = {1:'Gennaio', 2:'Febbraio', 3:'Marzo', 4:'Aprile', 5:'Maggio',
@@ -79,3 +81,11 @@ def disable_libs_logs_recursive(names) -> int:
                 logging.getLogger(logger_name).disabled = True
                 n += 1
     return n
+
+def get_logs_path() -> str:
+    global logs_path
+
+    if not logs_path:
+        date_strf = date.today().strftime('%d-%m-%y')
+        logs_path = os.path.join(logs_dir, date_strf + '.txt')
+    return logs_path

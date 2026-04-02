@@ -6,6 +6,57 @@ import threading
 
 from antorest import antorest, config, driver
 
+class MockRootLayout():
+    def __init__(self, *args):
+        delta = datetime.timedelta(3, 150, 0, 0)
+        self.target_date = datetime.datetime.now() + delta
+        pass
+
+    def property(self, arg: str):
+        pass
+
+class MockController(antorest.driver.Controller):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.creds_validated = True
+        #self.target_date = ('sab', 'mar', 28)
+
+
+def full_driving_test():
+    root_layout = MockRootLayout()
+    controller = MockController(root_layout)
+    logging.debug('test start')
+
+    logging.debug('calling controller.schedule_task()')
+    controller.schedule_task()
+
+    input ('\n')
+    controller.unschedule_task()
+
+
+if __name__ == '__main__':
+    # setup logging
+    log_path = os.path.join(config.logs_dir, 'tests_log.txt')
+    config.root_logger(debug=True, path=log_path)
+    logging.info('logging setup; starting')
+
+    libs = ("requests", "urllib3", "urllib3.connectionpool",
+            "selenium.webdriver.remote.remote_connection")
+    config.root_logger(debug=True, path='')
+    config.disable_libs_logs(libs)
+    
+    #manual_driver_script_exec_test()
+    full_driving_test()
+
+    logging.info('tests finished')
+else:
+    print("Why the heck did you import this module?")
+
+
+
+"""
+Section to store old tests from this module that likely don't work now
+
 def gui_init_test():
     import kivy
     class test_app():
@@ -33,62 +84,13 @@ def temp():
     logging.debug('got to target page')
 
     logging.debug('starting script execution')
-    script = """ff(document.querySelector('li[i="CGD"]'))"""
+    script = 'ff(document.querySelector(\'li[i="CGD"]\'))'
     driver.execute_script(script)
     logging.debug('ran ff(this)')
 
-    script = """clk(16)"""
+    script = "clk(16)"
     driver.execute_script(script)
     logging.debug('ran clk(16)')
-
-class MockRootLayout():
-    def __init__(self, *args):
-        delta = datetime.timedelta(3, 150, 0, 0)
-        self.target_date = datetime.datetime.now() + delta
-        pass
-
-    def property(self, arg: str):
-        pass
-
-class MockController(antorest.driver.Controller):
-    def __init__(self, *args):
-        super().__init__(*args)
-        self.creds_validated = True
-        #self.target_date = ('sab', 'mar', 28)
-
-def full_driving_test():
-    root_layout = MockRootLayout()
-    controller = MockController(root_layout)
-    logging.debug('test start')
-
-    logging.debug('calling controller.schedule_task()')
-    controller.schedule_task()
-
-    input ('\n')
-    controller.unschedule_task()
-
-if __name__ == '__main__':
-    # setup logging
-    log_path = os.path.join(config.logs_dir, 'tests_log.txt')
-    config.root_logger(debug=True, path=log_path)
-    logging.info('logging setup; starting')
-
-    libs = ("requests", "urllib3", "urllib3.connectionpool",
-            "selenium.webdriver.remote.remote_connection")
-    config.root_logger(debug=True, path='')
-    config.disable_libs_logs(libs)
-    
-    #manual_driver_script_exec_test()
-    full_driving_test()
-
-    logging.info('tests finished')
-else:
-    print("Why the heck did you import this module?")
-
-
-
-"""
-Section to store old tests from this module that likely don't work now
 
 def manual_driver_script_exec_test():
     # temp fix lmao

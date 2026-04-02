@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from antorest.driver import Controller
 
 counter: int = 0
+outcomes = {}
 
 def book_day_sync(self: 'Controller', *args):
     global counter
@@ -22,22 +23,24 @@ def book_day_sync(self: 'Controller', *args):
 
 def book_day_async(self: 'Controller', *args):
     global counter
-    self.driver.execute_script('clk(16); arguments[arguments.length - 1]();')
+    self.driver.execute_async_script('clk(16);'
+                                     'arguments[arguments.length - 1]();')
     counter += 1
 
 def countdown_th_interval(self: 'Controller', *args):
     global counter
     triggered = False
+    self.driver.set_script_timeout(6000)
     logger.debug('countdown_th started')
     script = """ff(document.querySelector('li[i="CGUR"]'));"""
     self.driver.execute_script(script)
 
     self.driver.execute_script('window.Counter = 0;')
     script = (
-        "window.sel_callback = arguments[arguments.length - 1];"
         "const repeater = () => {"
             "clk(16); window.Counter++;};"
         "window.Interv_ID = setInterval(repeater);"
+        "arguments[arguments.length - 1]();"
         )
     while True:
         if self.killswitches['countdown']:
@@ -50,13 +53,15 @@ def countdown_th_interval(self: 'Controller', *args):
         if seconds_to_target <= 0.3 and not triggered:
             self.driver.execute_async_script(script)
             triggered = True
+            logger.info('script ran')
         if seconds_to_target <= -0.3:
-            counter = self.driver.execute_script(
+            counter = self.driver.execute_async_script(         #type: ignore
                 'clearInterval(window.Interv_ID);'
-                'window.sel_callback(window.Counter);')
+                'arguments[arguments.length - 1](window.Counter);')
+            logger.info(f'counter type: {type(counter)}')
+            logger.info(f'counter value: {counter}')
             self.stop_thread('countdown')
-            
-
+            return
 
 
 class MockRootLayout():
@@ -86,37 +91,49 @@ class TestBookDayPerf(unittest.TestCase):
 
         root_layout = MockRootLayout()
         self.controller = Controller(root_layout)
+    
+    @classmethod
+    def tearDownClass(cls) -> None:
+        global outcomes
+        logger.info('=============================================')
+        logger.info('\t\tOutcomes:')
+        for key, value in outcomes:
+            logger.info(f'{key}: {value} operations')
+        logger.info('=============================================')
 
     def test_book_day_sync(self):
-        global counter
+        global counter, outcomes
         self.controller.book_day = MethodType(book_day_sync, self.controller)
-        logger.info('calling controller.schedule_task()')
+        logger.info('book_day_sync: calling controller.schedule_task()')
         self.controller.schedule_task()
 
         input('press Enter when finished')
         self.controller.unschedule_task()
         logger.info(f'made {counter} requests')
+        outcomes['sync'] = counter
 
     def test_book_day_async(self):
-        global counter
+        global counter, outcomes
         self.controller.book_day = MethodType(book_day_async, self.controller)
-        logger.info('calling controller.schedule_task()')
+        logger.info('book_day_async: calling controller.schedule_task()')
         self.controller.schedule_task()
 
         input('press Enter when finished')
         self.controller.unschedule_task()
         logger.info(f'made {counter} requests')
+        outcomes['async'] = counter
 
     def test_book_day_interval(self):
-        global counter
+        global counter, outcomes
         self.controller.countdown_th = MethodType(countdown_th_interval,
                                                   self.controller)
-        logger.info('calling controller.schedule_task()')
+        logger.info('book_day_interval: calling controller.schedule_task()')
         self.controller.schedule_task()
 
         input('press Enter when finished')
         self.controller.unschedule_task()
         logger.info(f'made {counter} requests')
+        outcomes['interval'] = counter
 
     
 if __name__ == '__main__':

@@ -640,7 +640,7 @@ class AntoRest(App):
         pass
 
     def on_request_close(self, *args):
-        logger.debug('caught window close event')
+        logger.info('caught window close event')
         self.root.controller.unschedule_task()
         self.stop()
         return True
@@ -649,7 +649,7 @@ class AntoRest(App):
 #================================= Entrypoint =================================
 def run():
     libs = ("requests", "urllib3", "urllib3.connectionpool")
-    config.root_logger(debug=True, path='')
+    config.root_logger(debug=True, path=config.get_logs_path())
     config.disable_libs_logs(libs)
 
     antorest = AntoRest()
