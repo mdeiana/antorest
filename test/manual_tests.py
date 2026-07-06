@@ -21,6 +21,40 @@ class MockController(antorest.driver.Controller):
         self.creds_validated = True
         #self.target_date = ('sab', 'mar', 28)
 
+    # schedule_task() override to manually change target date
+    def schedule_task(self):
+        """
+        Public endpoint for credentials validation and startup of initial
+        timer thread.
+        
+        Args:
+          callback: function that is called either when credentials file cannot
+            be found or when the login page denies login
+        """
+        
+        # assertion to help with Pylance type narrowing
+        assert self.root_layout.target_date is not None
+
+        # calculate unrefined date for when we must act to book the spot
+        delta = datetime.timedelta(3, 0, 0, 0)
+        self.action_date = self.root_layout.target_date - delta
+
+        # format strings we'll use to select target date
+        target_date = self.root_layout.target_date
+        day_name = config.giorno[target_date.weekday()].lower()[:3] + ' '
+        month_name = ' ' + config.mese[target_date.month].lower()[:3]
+        day_number = target_date.day
+        #self.target_date = (day_name, month_name, day_number)
+        
+
+        # verify credentials if needed; otherwise start clock
+        if self.creds_validated:
+            self.start_thread('timer')
+        else:
+            self.update_label('[color=FFFF00]'
+                                'Controllo credenziali...[/color]')
+            self.start_thread('creds_check')
+
 
 def full_driving_test():
     root_layout = MockRootLayout()
@@ -30,7 +64,7 @@ def full_driving_test():
     logging.debug('calling controller.schedule_task()')
     controller.schedule_task()
 
-    input ('\n')
+    input('\n')
     controller.unschedule_task()
 
 
