@@ -649,8 +649,10 @@ class AntoRest(App):
 #================================= Entrypoint =================================
 def run():
     libs = ("requests", "urllib3", "urllib3.connectionpool")
-    config.root_logger(debug=True, path=config.get_logs_path())
+    config.root_logger(debug=True, path=config.get_logs_path(),
+                       include_kivy=True)
     config.disable_libs_logs(libs)
+    config.setup_local_data()
 
     antorest = AntoRest()
     antorest.run()
