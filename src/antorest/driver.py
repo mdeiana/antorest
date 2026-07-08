@@ -96,10 +96,6 @@ class Controller():
         """
         Public endpoint for credentials validation and startup of initial
         timer thread.
-        
-        Args:
-          callback: function that is called either when credentials file cannot
-            be found or when the login page denies login
         """
         
         # assertion to help with Pylance type narrowing
@@ -181,8 +177,8 @@ class Controller():
         """ Validate credentials without hanging main Kivy app """
         logger.debug('creds_check_th started')
 
-        self.start_driver()
         try:
+            self.start_driver()
             self.get_to_target_page()
         except FileNotFoundError:
             logger.info('credentials file does not exist')
@@ -200,11 +196,8 @@ class Controller():
             self.stop_driver()
 
         # register thread termination with killswitch system
+        logger.debug('creds_check_th terminating')
         self.stop_thread('creds_check')
-        while True:      # left in for now but logically should be superfluous
-            if self.killswitches['creds_check']:
-                logger.debug('creds_check_th terminating')
-                return
 
     def get_to_target_page_th(self):
         """ Wrapper to thread control of driver: get to second last page """
@@ -224,11 +217,8 @@ class Controller():
             logger.error(f'\t{self.driver_status}')
 
         # register thread termination with killswitch system
+        logger.debug('get_to_target_page_th terminating')
         self.stop_thread('get_to_target_page')
-        while True:
-            if self.killswitches['get_to_target_page']:
-                logger.debug('get_to_target_page_th terminating')
-                return
     
     def timer_th(self):
         """ Main timekeeping func that will spawn other threads in due time """

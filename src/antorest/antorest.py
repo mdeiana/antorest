@@ -587,16 +587,25 @@ class RootLayout(BoxLayout):
             self.task_is_scheduled = False
             self.buttons.children[0].text = 'Prenota!'
             self.timer_status = 'Nessuna operazione programmata'
-            #self.controller.unschedule_task()
         else:
             logger.error('unexpected state in RootLayout.toggle_creds_menu()')
 
     # Schedule booking task, but if one's already scheduled, unschedule it
     def toggle_task_scheduled(self, *args):
 
+        # Make sure chromedriver is present
+        if not os.path.exists(config.driver_path):
+            self.buttons.update_chromedriver()
+
         # If the selected date isn't valid, no-op
         if not self.date.date_is_valid:
             logger.error('attempt to schedule booking for non-valid date')
+            return
+        
+        # if creds_check_th is running, no-op so it can finish
+        thread = self.controller.threads.get('creds_check', None)
+        if thread is not None and thread.is_alive():
+            logger.warning('creds_check in progress: ignoring...')
             return
         
         if self.task_is_scheduled:
